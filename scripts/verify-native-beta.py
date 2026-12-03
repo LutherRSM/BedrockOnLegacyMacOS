@@ -173,7 +173,8 @@ def verify(app, game=None):
                     raise RuntimeError('External or broken bundle link: ' + str(path))
             if packaging.is_macho(path):
                 for dependency in dylib_dependencies(path):
-                    if dependency.startswith('/') and not dependency.startswith(('/usr/lib/', '/System/Library/')):
+                    # /System/iOSSupport: macOS's own Mac Catalyst frameworks, which PearRuntime (the iOS edition) links
+                    if dependency.startswith('/') and not dependency.startswith(('/usr/lib/', '/System/Library/', '/System/iOSSupport/')):
                         raise RuntimeError('External native dependency: ' + str(path) + ': ' + dependency)
                 commands = run(['/usr/bin/otool', '-l', path]).stdout.splitlines()
                 required_minimum = packaging.minimum_os_for(path, backend, minimum, release['minimumGameMacOS'])

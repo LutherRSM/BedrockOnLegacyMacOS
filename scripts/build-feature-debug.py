@@ -119,8 +119,13 @@ def assemble(base, products, archive_directory, output, icon_cache, *, productio
         shutil.copy2(injector.parent / 'dungeons_version.dll', backend / 'artifacts/dll-injector/dungeons_version.dll')
         shutil.copy2(injector.parent / 'legends_d3d12.dll', backend / 'artifacts/dll-injector/legends_d3d12.dll')
         for file in (ROOT / 'scripts').glob('*.py'):
-            if file.name.startswith('launcher_') or (backend / 'scripts' / file.name).exists() or file.name in ('install-metalsharp.py', 'build_runtime.py', 'dungeons-handoff.py'):
+            # ios_native_poc.py is new in 0.7.1, so no base app has it, and launcher_ios imports it at startup
+            if file.name.startswith('launcher_') or (backend / 'scripts' / file.name).exists() or file.name in ('install-metalsharp.py', 'build_runtime.py', 'dungeons-handoff.py', 'ios_native_poc.py'):
                 shutil.copy2(file, backend / 'scripts' / file.name)
+        # Minecraft for iOS (Blockintosh Native): PearRuntime at its pinned commit with Blockintosh's own modules, built
+        # for Mac Catalyst and shipped in the app as package-native-backend.py does, so players need no Xcode. The base
+        # app's runtime folder isn't copied, so it is built here.
+        run([sys.executable, ROOT / 'scripts/ios_native_poc.py', 'build', '--output', backend / 'runtime/pearruntime'])
         for name in ('sources.lock.json', 'levilamina-index.json', 'release.json', 'THIRD_PARTY_NOTICES.md', 'LICENSE'):
             (backend / name).unlink(missing_ok=True)
             shutil.copy2(ROOT / name, backend / name)

@@ -92,6 +92,15 @@ Play runs Minecraft 1.26.62 with it signed with the Developer ID and hardened ru
 stopped earlier, at the pinned Blockintosh Wine 6.0 input check (not installed on that Mac); the Release
 workflow installs it.
 
+The production path (`build-beta-app.py`, which the Release workflow runs on top of build 84) shipped neither:
+it copies the base app's scripts plus `launcher_*`, so `ios_native_poc.py` was missing and the backend failed
+at startup (`launcher_ios` imports it), and it skips the base's `runtime/`. Its assembly
+(`build-feature-debug.py`) now ships the script and builds PearRuntime into `backend/runtime/pearruntime`, and
+`verify-native-beta.py` accepts the `/System/iOSSupport` (Mac Catalyst) frameworks PearRuntime links, as
+packaging already did. Candidate built 2026-12-03 into `artifacts/release-0710-b85/Blockintosh.app` this way,
+signed with `sign_release_app.py` (the Developer ID the Wine profile lists), not notarized:
+`verify-native-beta.py` passed in full.
+
 ## 0.7.0 beta build 84 (in preparation)
 
 Unified Microsoft sign-in with passkeys becomes the only sign-in (see
