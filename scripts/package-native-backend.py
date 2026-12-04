@@ -267,6 +267,9 @@ def package(destination, runtime_source, python_source):
     shutil.copytree(ROOT / 'artifacts/uwp-build', destination / 'artifacts/uwp-build')
     (destination / 'assets/uwp').mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'assets/uwp/microsoft-root-2011.pem', destination / 'assets/uwp/microsoft-root-2011.pem')
+    # Controller mappings for SDL in every Windows game's Wine session (scripts/launcher_controllers.py)
+    (destination / 'assets/controllers').mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / 'assets/controllers/gamecontrollerdb.txt', destination / 'assets/controllers/gamecontrollerdb.txt')
     for project in ('xodus', 'WineGDK'):
         for name in ('LICENSE', 'COPYING.LIB', 'COPYING'):
             source = ROOT / 'upstream' / project / name

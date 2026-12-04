@@ -778,6 +778,14 @@ def renderer_settings(profile, environment, prefix, wine, backend):
     graphics.prepare_session(wine, prefix, environment, backend)
 
 
+def setup_controllers(wine, prefix, environment):
+    """Controllers through Wine's SDL bus, as every other Windows game gets them (scripts/launcher_controllers.py): the
+    SDL environment, then the prefix's WineBus settings, before the game's Wine session starts."""
+    import launcher_controllers
+    launcher_controllers.environment(environment, wine)
+    launcher_controllers.apply(wine, prefix, environment)
+
+
 def play(game, profile, backend=None, preauth=None, licensed=False, metal_hud=False):
     """Run a Windows 10 Edition build. preauth is the Windows-title sign-in (WINEGDK_PREAUTH_DEVICE) that
     launcher_xbox.prepare_launch made for the profile's account; without it the game stays signed out. licensed is
@@ -791,6 +799,7 @@ def play(game, profile, backend=None, preauth=None, licensed=False, metal_hud=Fa
     prefix = prepare_prefix(profile, backend)
     environment = launch_environment(backend, prefix)
     wine = wine_for(backend)
+    setup_controllers(wine, prefix, environment)
     if preauth:
         install_gdk_runtime(prefix)
         environment['WINEGDK_PREAUTH_DEVICE'] = preauth

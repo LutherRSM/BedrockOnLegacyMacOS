@@ -1,6 +1,6 @@
 # Blockintosh 0.7.1 Beta · Build 85
 
-0.7.1-beta build 85: Minecraft for iOS runs natively on your Mac (experimental), controllers work in the Steam copies of Dungeons, Dungeons II and Legends, games start sooner, Play turns into Stop while a game is open, Dungeons mods can be uninstalled from their page, and the new look gets a bell, a pixel theme button and smoother tabs.
+0.7.1-beta build 85: Minecraft for iOS runs natively on your Mac (experimental), controllers work in every game and with many more pads, games start sooner, Play turns into Stop while a game is open, Dungeons mods can be uninstalled from their page, and the new look gets a bell, a pixel theme button and smoother tabs.
 
 ## What's new since build 84?
 
@@ -8,7 +8,7 @@
 
 - The iOS edition runs on Apple silicon with Metal, without Wine, through PearRuntime. It's the mobile edition: its worlds are kept apart from your Windows builds, and the Windows enhancements (LeviLamina, BetterRTX, DLL injection) don't apply to it. It renders at your Mac's real resolution instead of iPad scaling, and follows window resizes and full screen in every graphics mode, filling the window under the title bar. Keyboard and mouse work like a Mac game: no beep on every key press, Esc stays in the game, and the cursor hides and locks while you play and moves freely in menus. VSync and the frame limit in Settings → Display & performance apply to it (VSync off runs uncapped), and quitting closes it cleanly.
 
-- Controllers work in the Steam copies of Minecraft Dungeons, Dungeons II and Legends. Blockintosh now sets up Wine's SDL controller bus before the game starts, so the game finds your controller. Wine's crash dialog no longer pops up over those games either.
+- Controllers work in every game, with many more pads. Minecraft Dungeons, Dungeons II, Legends (Steam copies included) and Windows 10 Edition builds now get the same controller setup as Bedrock, so the game finds your controller. Pads macOS sees but games never did, such as some 8BitDo models, now show up: Blockintosh works around an SDL bug that hid them. It also ships the community controller database, so about 200 more pads work as Xbox controllers, picks up OpenJoystickDriver's virtual pads, and reads your own mappings from controllers/gamecontrollerdb.txt in its data folder. Wine's crash dialog no longer pops up over the Dungeons games and Legends either.
 
 - Games start sooner. Minecraft's Windows builds reach their window in about 8 seconds instead of 14, Dungeons in 13.5 instead of 19, Dungeons II in 11 and Legends in 10 (on our test Mac, from the second launch on). Blockintosh signs in to Xbox while it checks the installation (and, for Steam copies, while Steam starts), checks the installation once instead of twice, sets up the licensed game's RAM disk in a tenth of the time and remembers what Wine says about your user. Steam copies start as soon as Steam has signed in: Blockintosh reads Steam's own log instead of asking Wine every few seconds, a question that once kept Dungeons II waiting 45 seconds after Steam was ready.
 

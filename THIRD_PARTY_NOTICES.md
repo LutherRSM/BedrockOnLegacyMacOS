@@ -30,6 +30,7 @@ to it.
 | Mullion | [aaf2tbz/mullion](https://github.com/aaf2tbz/mullion) | LGPL-2.1-or-later | Bundled inside the runtime, patched |
 | PearRuntime | [denizomer10/PearRuntime](https://github.com/denizomer10/PearRuntime) | MIT | Minecraft for iOS (Blockintosh Native): built at a pinned commit with Blockintosh's own modules and bundled |
 | ipsw | [blacktop/ipsw](https://github.com/blacktop/ipsw) | See upstream | Minecraft for iOS: installed with Homebrew on the player's Mac when they set it up, not bundled |
+| SDL_GameControllerDB | [mdqinc/SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) | Zlib | Controller mappings for SDL in every Windows game's Wine session: the pinned `gamecontrollerdb.txt`, bundled (`assets/controllers`) |
 | MetalVulkan (VKD3D-Proton-MacOS) | [metalsharp/MetalVulkan](https://github.com/metalsharp/MetalVulkan) | LGPL-2.1 | Bundled inside the runtime, patched. Test shaders in `tests/` |
 | DXVK-MacOS and DXGI | Shipped with the runtime | zlib | Bundled inside the runtime |
 | MoltenVK | [KhronosGroup/MoltenVK](https://github.com/KhronosGroup/MoltenVK) | Apache-2.0 | Bundled inside the runtime |
@@ -282,6 +283,20 @@ app's backend, with its `libcxxcompat.dylib`. Copyright (c) 2026 PearSilicon
 contributors. The license is in
 [licenses/PearRuntime-MIT.txt](licenses/PearRuntime-MIT.txt), and a copy ships
 beside the runtime.
+
+## SDL_GameControllerDB (Zlib)
+
+Controllers in the Windows games are read by the SDL2 inside Blockintosh Wine, and SDL turns a pad into Xbox
+controls only when it has a mapping for it. Blockintosh bundles the community database
+`gamecontrollerdb.txt` from SDL_GameControllerDB, unmodified, at the pinned commit
+`7593c5fe37f730b9a0dba7f60e1cb2d22ee6e4de` (`assets/controllers/gamecontrollerdb.txt`, checksum in
+`sources.lock.json`), and points SDL at its macOS mappings (`scripts/launcher_controllers.py`). Copyright (C)
+1997-2025 Sam Lantinga and the SDL_GameControllerDB contributors. The license is in
+[licenses/SDL_GameControllerDB-Zlib.txt](licenses/SDL_GameControllerDB-Zlib.txt).
+
+OpenJoystickDriver ([OpenJoystickDriver/OpenJoystickDriver](https://github.com/OpenJoystickDriver/OpenJoystickDriver),
+MPL-2.0) is not bundled: when a player has installed its command-line tool, the launcher reads the mappings it prints
+for its virtual pads.
 
 ## Sparkle (MIT)
 

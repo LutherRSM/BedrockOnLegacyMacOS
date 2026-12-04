@@ -112,6 +112,10 @@ def assemble(base, products, archive_directory, output, icon_cache, *, productio
             shutil.copytree(uwp_build, backend / 'artifacts/uwp-build')
             (backend / 'assets/uwp').mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / 'assets/uwp/microsoft-root-2011.pem', backend / 'assets/uwp/microsoft-root-2011.pem')
+        # Controller mappings for SDL in every Windows game's Wine session (scripts/launcher_controllers.py); new in
+        # 0.7.1, so no base app has them
+        (backend / 'assets/controllers').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / 'assets/controllers/gamecontrollerdb.txt', backend / 'assets/controllers/gamecontrollerdb.txt')
         (backend / 'artifacts/dll-injector').mkdir(exist_ok=True)
         injector = products / 'blockintosh-injector.exe' if production else ROOT / 'artifacts/dll-injector/blockintosh-injector.exe'
         shutil.copy2(injector, backend / 'artifacts/dll-injector/blockintosh-injector.exe')

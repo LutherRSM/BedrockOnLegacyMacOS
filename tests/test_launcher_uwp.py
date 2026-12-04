@@ -120,7 +120,7 @@ class UWPTests(unittest.TestCase):
             with patch.object(uwp, 'record', return_value=build), patch.object(uwp, 'prepare_prefix', return_value=self.folder), \
                     patch.object(uwp, 'launch_environment', return_value={'WINEDLLOVERRIDES': '', 'BLOCKINTOSH_STORE_LICENCE': 'verified'}), \
                     patch('launcher_process.run_streamed', side_effect=lambda command, env, cwd: seen.update(env) or 0), \
-                    patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
+                    patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'setup_controllers'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
                     patch.object(uwp, 'hosted', return_value=['wine', 'game.exe']), patch('builtins.print'):
                 uwp.play(game, 'default', licensed=licensed)
             self.assertEqual(seen.get('BLOCKINTOSH_STORE_LICENCE'), 'verified' if licensed else None)
@@ -232,7 +232,7 @@ class UWPTests(unittest.TestCase):
             with patch.object(uwp, 'record', return_value=build), patch.object(uwp, 'prepare_prefix', return_value=self.folder), \
                     patch.object(uwp, 'launch_environment', return_value={'WINEDLLOVERRIDES': '', 'MTL_HUD_ENABLED': '1'}), \
                     patch('launcher_process.run_streamed', side_effect=lambda command, env, cwd: seen.update(env) or 0), \
-                    patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
+                    patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'setup_controllers'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
                     patch.object(uwp, 'hosted', return_value=['wine', 'game.exe']), patch('builtins.print'):
                 uwp.play(game, 'default', metal_hud=hud)
             self.assertEqual(seen.get('MTL_HUD_ENABLED'), '1' if hud else None)
@@ -265,7 +265,7 @@ class UWPTests(unittest.TestCase):
             return 137
         with patch.object(uwp, 'record', return_value=build), patch.object(uwp, 'prepare_prefix', return_value=self.folder), \
                 patch.object(uwp, 'launch_environment', return_value={'WINEDLLOVERRIDES': ''}), \
-                patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
+                patch.object(uwp, 'renderer_settings'), patch.object(uwp, 'setup_controllers'), patch.object(uwp, 'wine_for', return_value=Path('/wine')), \
                 patch.object(uwp, 'hosted', return_value=['host', 'game.exe']), \
                 patch('launcher_process.run_streamed', side_effect=quit_by_shortcut), patch('builtins.print'):
             self.assertEqual(uwp.play(self.folder / 'build', 'default'), 0)
@@ -387,6 +387,20 @@ class UWPTests(unittest.TestCase):
         self.assertIn('"' + art.name + '"', swift)
         self.assertIn('"' + uwp.MARKER + '"', swift)
 
+
+
+class UWPControllerTests(unittest.TestCase):
+    def test_play_sets_up_controllers_after_the_prefix_and_before_the_game_session(self):
+        import inspect
+        source = inspect.getsource(uwp.play)
+        self.assertLess(source.index('prepare_prefix('), source.index('setup_controllers('))
+        self.assertLess(source.index('setup_controllers('), source.index('hosted('))
+        calls = []
+        import launcher_controllers
+        with patch.object(launcher_controllers, 'environment', side_effect=lambda env, wine: calls.append('environment')), \
+                patch.object(launcher_controllers, 'apply', side_effect=lambda wine, prefix, env: calls.append('apply')):
+            uwp.setup_controllers(Path('/wine'), Path('/prefix'), {})
+        self.assertEqual(calls, ['environment', 'apply'])
 
 if __name__ == '__main__':
     unittest.main()
