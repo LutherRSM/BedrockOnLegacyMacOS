@@ -284,6 +284,10 @@ def package(destination, runtime_source, python_source, intel=False):
     # Controller mappings for SDL in every Windows game's Wine session (scripts/launcher_controllers.py)
     (destination / 'assets/controllers').mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'assets/controllers/gamecontrollerdb.txt', destination / 'assets/controllers/gamecontrollerdb.txt')
+    # Java Edition's WineMetalGL glue (scripts/build-winemetalgl-java.py); without it Java Edition uses Apple's OpenGL
+    glue = ROOT / 'artifacts/winemetalgl-java'
+    if not intel and (glue / 'winemetalgl-java.json').is_file():
+        shutil.copytree(glue, destination / 'java/winemetalgl', symlinks=True)
     for project in ('xodus', 'WineGDK'):
         for name in ('LICENSE', 'COPYING.LIB', 'COPYING'):
             source = ROOT / 'upstream' / project / name
