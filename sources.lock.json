@@ -238,6 +238,15 @@
     "interpreter": "python@3.13/3.13.16/Frameworks/Python.framework/Versions/3.13/bin/python3.13",
     "minimumMacOS": "15.0"
   },
+  "launcher_python_x86_64": {
+    "archive": "python-3.13.16-macos11.pkg",
+    "url": "https://www.python.org/ftp/python/3.13.16/python-3.13.16-macos11.pkg",
+    "sha256": "30666509020b4da0dd8bc2e773255f34d76b7bb80b66960a928d5f6daa0192d7",
+    "version": "3.13.16",
+    "package": "Python_Framework.pkg",
+    "signer": "Developer ID Installer: Python Software Foundation (BMM5U3QVKW)",
+    "minimumMacOS": "11.0"
+  },
   "launcher_native_libraries": [
     {
       "archive": "openssl-3.6.2-arm64-sequoia.tar.gz",
