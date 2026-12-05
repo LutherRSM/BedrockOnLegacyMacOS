@@ -302,7 +302,7 @@ struct JavaContentPage: View {
             if let installed, !installed.entries.isEmpty {
                 ForEach(installed.entries) { entry in row(entry) }
             } else {
-                LauncherNote("Nothing yet. Install " + noun + " from Modrinth, or put files in the " + folderName + " folder.")
+                LauncherNote("Nothing yet. Install " + noun + " from Modrinth or CurseForge, or put files in the " + folderName + " folder.")
             }
             if currentKind == "shader", installed?.entries.contains(where: { $0.active }) == true {
                 LauncherDivider()
@@ -315,15 +315,23 @@ struct JavaContentPage: View {
         }
     }
 
+    /// The line under an installed file's name (a function: as one expression it was too slow to type-check)
+    private func detail(_ entry: JavaContentEntry) -> String {
+        let version: String = entry.version.map { " · " + $0 } ?? ""
+        if entry.managed { return "From installation settings" }
+        if entry.dependency { return "Required by another mod" + version }
+        if entry.active { return "In use" + version }
+        if let number = entry.version { return number }
+        return entry.project == nil ? "Added by you" : ""
+    }
+
     private func row(_ entry: JavaContentEntry) -> some View {
         HStack(spacing: 10) {
             ContentIcon(url: entry.icon, size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     .foregroundStyle(entry.enabled ? LauncherTheme.text : LauncherTheme.muted)
-                Text(entry.managed ? "From installation settings" : entry.dependency ? "Required by another mod" + (entry.version.map { " · " + $0 } ?? "")
-                     : entry.active ? "In use" + (entry.version.map { " · " + $0 } ?? "")
-                     : entry.version ?? (entry.project == nil ? "Added by you" : ""))
+                Text(detail(entry))
                     .font(.system(size: 9)).foregroundStyle(entry.active ? LauncherTheme.mint : LauncherTheme.muted).lineLimit(1)
             }
             Spacer(minLength: 4)
