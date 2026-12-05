@@ -204,9 +204,9 @@ struct StoreLaunchPrompt {
     let accountName: String?
     var message: String {
         if let accountName {
-            return "Xbox account \(accountName) is selected, but Microsoft Store sign-in is still required. Sign in with the same Microsoft account and Minecraft license, then press Play again."
+            return "Xbox account \(accountName) is selected, but this profile still needs Microsoft Store access. Sign in to the Store with the account that owns Minecraft, then press Play again."
         }
-        return "Microsoft Store sign-in is still required to verify your Minecraft license, including for Offline play. Sign in with the account that owns Minecraft, then press Play again."
+        return "This profile needs Microsoft Store access to verify its Minecraft license, including for Offline play. Sign in with the account that owns Minecraft, then press Play again."
     }
 }
 
@@ -288,6 +288,13 @@ final class LauncherModel: ObservableObject {
     @Published var profileAccountChoice = "inherit"
     @Published var effectiveAccountID: String?
     @Published var store = StoreStatus(saved: false, available: false)
+    @Published var unifiedSignInEnabled: Bool {
+        didSet {
+            if oldValue != unifiedSignInEnabled {
+                UserDefaults.standard.set(unifiedSignInEnabled, forKey: "unifiedSignInEnabled.v1")
+            }
+        }
+    }
     var globalAccount: SavedXboxAccount? { accounts.first { $0.id == globalAccountID } }
     var effectiveAccountName: String { effectiveAccountID == nil ? "Offline" : (accounts.first { $0.id == effectiveAccountID }?.name ?? xbox.gamertag ?? "Microsoft account") }
     @Published var xboxSigningIn = false
@@ -485,6 +492,7 @@ final class LauncherModel: ObservableObject {
         // Blockintosh Intel runs the x86_64 engine alone.
         engine = (direct == nil && ![Self.engineID, Self.fexEngineID].contains(requestedEngine)) ||
             (Self.compiledForIntel && requestedEngine == Self.fexEngineID) ? Self.engineID : requestedEngine
+        unifiedSignInEnabled = UserDefaults.standard.object(forKey: "unifiedSignInEnabled.v1") as? Bool ?? LauncherRelease.hasUnifiedAuthEngine
         metalHUD = direct?["metalHUD"] as? Bool ?? UserDefaults.standard.object(forKey: "metalHUD") as? Bool ?? true
         verboseLogging = UserDefaults.standard.bool(forKey: "verboseLogging")
         latencyTrace = UserDefaults.standard.bool(forKey: "latencyTrace")
@@ -536,7 +544,8 @@ final class LauncherModel: ObservableObject {
         task.arguments = ["-u", "-B", workspace + "/scripts/launcher_service.py", "--profile", selectedProfileID, "--runtime", engine] + arguments
         task.currentDirectoryURL = URL(fileURLWithPath: workspace)
         var env = ProcessInfo.processInfo.environment
-        if LauncherRelease.isUnifiedAuth { env["BOM_UNIFIED_AUTH"] = "1" }
+        if LauncherRelease.hasUnifiedAuthEngine { env["BOM_UNIFIED_AUTH"] = "1" }
+        env["BOM_SIGN_IN_MODE"] = unifiedSignInEnabled ? "unified" : "separate"
         if LauncherRelease.unifiedAuthSharesData { env["BOM_UNIFIED_AUTH_DATA"] = "shared" }
         env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         env["BOM_CREDENTIAL_HELPER"] = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BedrockCredentials").path
@@ -1140,8 +1149,8 @@ final class LauncherModel: ObservableObject {
             task.standardOutput = pipe; task.standardError = pipe
             process = task; busy = true; xboxSigningIn = true
             xboxCode = nil; xboxURL = nil; xboxExpires = nil
-            xboxMessage = LauncherRelease.isUnifiedAuth ? "Opening Microsoft sign-in for Store and Xbox…" : "Contacting Microsoft…"
-            status = LauncherRelease.isUnifiedAuth ? "Microsoft sign-in" : "Xbox sign-in"
+            xboxMessage = "Contacting Microsoft for Xbox sign-in…"
+            status = "Xbox sign-in"
             try task.run()
             Task {
                 await Task.detached {
@@ -1204,9 +1213,9 @@ final class LauncherModel: ObservableObject {
         guard canOperate else { return }
         run(["profile-account", "--account", identifier], label: "Saving profile account")
     }
-    func signInStore(account: String) {
+    func signInStore(profile: String) {
         guard canOperate else { return }
-        run(["account-store-login", "--account", account], label: "Opening Microsoft Store sign-in")
+        run(["account-store-login", "--profile", profile], label: "Opening Microsoft Store sign-in")
     }
 
     func play() { launchMinecraft(editor: false) }
