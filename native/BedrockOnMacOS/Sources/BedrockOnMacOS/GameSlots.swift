@@ -5,23 +5,26 @@ import SwiftUI
  * which run from the player's own installation once it is located or downloaded (scripts/launcher_dungeons.py). */
 
 enum LauncherGame: String, CaseIterable, Identifiable {
-    case bedrock, dungeons, dungeons2, legends
+    // the sidebar's order, Java Edition first as in the Minecraft Launcher
+    case java, bedrock, dungeons, dungeons2, legends
     var id: String { rawValue }
     /// The sidebar's two lines, as the Minecraft Launcher names its games.
-    var overline: String { self == .bedrock ? "MINECRAFT:" : "MINECRAFT" }
+    var overline: String { self == .bedrock || self == .java ? "MINECRAFT:" : "MINECRAFT" }
     var name: String {
         switch self {
         case .bedrock: "BEDROCK EDITION"
+        case .java: "JAVA EDITION"
         case .dungeons: "DUNGEONS"
         case .dungeons2: "DUNGEONS II"
         case .legends: "LEGENDS"
         }
     }
     /// The header's line above the tabs.
-    var title: String { self == .bedrock ? "MINECRAFT: BEDROCK EDITION" : "MINECRAFT " + name }
+    var title: String { self == .bedrock || self == .java ? "MINECRAFT: " + name : "MINECRAFT " + name }
     var accessibilityName: String {
         switch self {
         case .bedrock: "Minecraft: Bedrock Edition"
+        case .java: "Minecraft: Java Edition"
         case .dungeons: "Minecraft Dungeons"
         case .dungeons2: "Minecraft Dungeons II"
         case .legends: "Minecraft Legends"
@@ -30,6 +33,7 @@ enum LauncherGame: String, CaseIterable, Identifiable {
     var icon: LauncherAsset {
         switch self {
         case .bedrock: .bedrockSidebarBlock
+        case .java: .minecraftBlock
         case .dungeons: .dungeonsBlock
         case .dungeons2: .dungeons2Block
         case .legends: .legendsBlock
@@ -39,6 +43,7 @@ enum LauncherGame: String, CaseIterable, Identifiable {
     var keyArt: LauncherAsset? {
         switch self {
         case .bedrock: nil
+        case .java: .javaKeyArt
         case .dungeons: .dungeonsKeyArt
         case .dungeons2: .dungeons2KeyArt
         case .legends: .legendsKeyArt
@@ -47,10 +52,11 @@ enum LauncherGame: String, CaseIterable, Identifiable {
     /// Bedrock has the launcher's own tabs; Dungeons and Dungeons II show Play and Mods (DungeonsModsPage), Legends its
     /// Play tab alone.
     var isPlayable: Bool { self == .bedrock }
-    var tabs: [LauncherPage] { isPlayable ? LauncherPage.gameTabs : hasMods ? [.play, .mods] : [.play] }
+    /// Java Edition: Play, Installations, Mods, Resource Packs and Shader Packs (JavaEdition.swift, JavaContentPage.swift).
+    var tabs: [LauncherPage] { isPlayable ? LauncherPage.gameTabs : self == .java ? [.play, .builds, .mods, .resourcePacks, .shaders] : hasMods ? [.play, .mods] : [.play] }
     var hasMods: Bool { self == .dungeons || self == .dungeons2 }
-    /// The header's name for a tab: a Dungeons game's add-ons are its Mods.
-    func tabTitle(_ tab: LauncherPage) -> String { tab == .mods && self != .bedrock ? "Mods" : tab.tabTitle }
+    /// The header's name for a tab: a Dungeons game's add-ons, and Java Edition's, are its Mods.
+    func tabTitle(_ tab: LauncherPage) -> String { tab == .mods && (hasMods || self == .java) ? "Mods" : tab.tabTitle }
     /// Where a Dungeons game's mods come from.
     var modProvider: String { self == .dungeons2 ? "NEXUS MODS" : "CURSEFORGE" }
 }

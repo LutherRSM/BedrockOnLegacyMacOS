@@ -535,7 +535,7 @@ final class LauncherModel: ObservableObject {
         throw NSError(domain: "Launcher", code: 1, userInfo: [NSLocalizedDescriptionKey: "Install Python 3 to use this development launcher."])
     }
 
-    private func command(_ arguments: [String], environment extra: [String: String] = [:]) throws -> Process {
+    func command(_ arguments: [String], environment extra: [String: String] = [:]) throws -> Process {
         guard FileManager.default.fileExists(atPath: workspace + "/scripts/launcher_service.py") else {
             throw NSError(domain: "Launcher", code: 2, userInfo: [NSLocalizedDescriptionKey: LauncherRelease.isPackaged ? "The bundled launcher backend is missing. Reinstall Blockintosh." : "Choose the BedrockOnMacOS source folder in Settings."])
         }
@@ -1133,7 +1133,7 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    private func appendLog(_ text: String) {
+    func appendLog(_ text: String) {
         // Xbox achievement unlocks become a card over the game, not log noise.
         let text = AchievementToaster.shared.consume(text)
         log += text

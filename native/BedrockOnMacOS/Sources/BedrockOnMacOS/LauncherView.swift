@@ -2,8 +2,10 @@ import SwiftUI
 
 enum LauncherPage: String, CaseIterable, Identifiable {
     case play = "Play", builds = "Builds", mods = "Add-ons", profiles = "Profiles", accounts = "Accounts", worlds = "Worlds", settings = "Settings", activity = "Activity"
+    /// Java Edition's resource packs and shader packs (JavaContentPage); Bedrock has neither
+    case resourcePacks = "Resource Packs", shaders = "Shader Packs"
     var id: String { rawValue }
-    var symbol: String { switch self { case .play: "gamecontroller"; case .builds: "doc.text"; case .mods: "shippingbox"; case .profiles: "square.stack.3d.up"; case .accounts: "person.2"; case .worlds: "globe.americas"; case .settings: "gearshape"; case .activity: "terminal" } }
+    var symbol: String { switch self { case .play: "gamecontroller"; case .builds: "doc.text"; case .mods: "shippingbox"; case .profiles: "square.stack.3d.up"; case .accounts: "person.2"; case .worlds: "globe.americas"; case .settings: "gearshape"; case .activity: "terminal"; case .resourcePacks: "paintpalette"; case .shaders: "sparkles" } }
 }
 
 /// The launcher's page navigation, for the Navigate menu. A closure can't be compared, so SwiftUI would treat every
@@ -173,7 +175,7 @@ struct LauncherView: View {
     /// The pages of the selected game, then the launcher's own: all of them for Bedrock, Play and Mods for a Dungeons
     /// game, Play alone for Legends. The classic look's rail shows these, and a controller's LB / RB steps through them.
     private var visiblePages: [LauncherPage] {
-        game == .bedrock ? LauncherPage.allCases : game.tabs + LauncherPage.launcherPages
+        game == .bedrock ? LauncherPage.allCases.filter { !$0.isJavaOnly } : game.tabs + LauncherPage.launcherPages
     }
 
     /// A game in the sidebar (or the classic rail): its Play tab (a game keeps the tab it was on when chosen again).
@@ -188,7 +190,15 @@ struct LauncherView: View {
     }
 
     @ViewBuilder private var pageContent: some View {
-        if game.hasMods && page == .mods {
+        if game == .java && page.isGameTab {
+            switch page {
+            case .builds: JavaInstallationsPage().environmentObject(model)
+            case .mods: JavaContentPage(kind: "mod", navigate: navigate).environmentObject(model).id("mod")
+            case .resourcePacks: JavaContentPage(kind: "resourcepack", navigate: navigate).environmentObject(model).id("resourcepack")
+            case .shaders: JavaContentPage(kind: "shader", navigate: navigate).environmentObject(model).id("shader")
+            default: JavaPlayPage(navigate: navigate).environmentObject(model)
+            }
+        } else if game.hasMods && page == .mods {
             DungeonsModsPage(game: game).environmentObject(model)
         } else if classic && game != .bedrock && page == .play {
             ClassicGamePage(game: game, navigate: navigate).environmentObject(model)
@@ -211,6 +221,7 @@ struct LauncherView: View {
         case .worlds: WorldsPage().environmentObject(model)
         case .settings: SettingsPage().environmentObject(model).environment(\.launcherGame, game)
         case .activity: ActivityPage().environmentObject(model)
+        case .shaders, .resourcePacks: Color.clear
         }
     }
 

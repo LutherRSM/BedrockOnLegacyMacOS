@@ -1,0 +1,1009 @@
+import AppKit
+import SwiftUI
+
+/* Minecraft: Java Edition. It runs natively on the Mac with no Wine: an installation (scripts/launcher_java_instances.py)
+ * is a game version, a mod loader and Java settings with a game folder of its own; Play installs what it is missing
+ * (the game, its libraries and assets, and the Java it needs) and starts it with OpenGL on WineMetalGL. Every operation
+ * is a java-* command of launcher_service.py (launcher_java_service.py), which keeps its own lock, so Java Edition and a
+ * Bedrock operation can run side by side. */
+
+struct JavaInstance: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let game: String
+    let loader: String
+    var loaderVersion: String? = nil
+    var created: Int? = nil
+    var lastPlayed: Int? = nil
+    var memory: Int? = nil
+    var renderer: String? = nil
+    var width: Int? = nil
+    var height: Int? = nil
+    var jvmArguments: [String]? = nil
+    var account: String? = nil
+    var playtime: Int? = nil
+    var addons: [String]? = nil
+    /// Sodium and Iris versions the player chose ({"iris": Modrinth version ID}); the others follow the newest
+    var addonVersions: [String: String]? = nil
+    let gameDirectory: String
+    /// another launcher's instance, played in its own folder ("Prism Launcher", "Modrinth App", "Folder" …)
+    var linked: JavaLinked? = nil
+
+    var loaderTitle: String {
+        switch loader {
+        case "fabric": "Fabric " + (loaderVersion ?? "")
+        case "quilt": "Quilt " + (loaderVersion ?? "")
+        default: "Vanilla"
+        }
+    }
+    /// "Sodium", "Sodium + Iris"
+    var addonsTitle: String? {
+        let names = (addons ?? []).compactMap { ["sodium": "Sodium", "iris": "Iris"][$0] }
+        return names.isEmpty ? nil : names.joined(separator: " + ")
+    }
+    var subtitle: String {
+        game + " · " + loaderTitle + (addonsTitle.map { " · " + $0 } ?? "") + (linked.map { " · " + $0.label } ?? "")
+    }
+}
+
+struct JavaLinked: Decodable, Equatable, Hashable {
+    let source: String
+    let path: String
+    var origin: String? = nil
+    var label: String { source == "Folder" ? "Linked folder" : "From " + source }
+}
+
+/// Another launcher's instance Blockintosh can't play yet (Forge, NeoForge)
+struct JavaUnsupported: Decodable, Equatable {
+    let name: String
+    let source: String
+    let loader: String
+}
+
+struct JavaAccount: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+    let uuid: String
+    var xuid: String? = nil
+    var gamertag: String? = nil
+    var bedrockAccount: String? = nil
+}
+
+struct JavaAccounts: Decodable, Equatable {
+    var selected: String? = nil
+    var accounts: [JavaAccount] = []
+    /// play offline when Microsoft can't be reached (accounts that have signed in here only)
+    var offline: Bool = false
+    var current: JavaAccount? { accounts.first { $0.id == selected } }
+}
+
+struct JavaStatus: Decodable {
+    struct Running: Decodable, Equatable { let instance: String; var started: Int? = nil }
+    let intel: Bool
+    let winemetalgl: Bool
+    var winemetalglReason: String? = nil
+    let instances: [JavaInstance]
+    var accounts: JavaAccounts
+    var running: Running? = nil
+    var unsupported: [JavaUnsupported]? = nil
+}
+
+struct JavaVersion: Decodable, Identifiable, Hashable {
+    let id: String
+    let type: String
+    var releaseTime: String? = nil
+    let winemetalgl: Bool
+}
+
+struct JavaVersionList: Decodable {
+    let latest: [String: String?]
+    let versions: [JavaVersion]
+}
+
+/// One Modrinth version of Sodium or Iris; an Iris version names the Sodium it was built for.
+struct JavaAddonVersion: Decodable, Identifiable, Hashable {
+    let id: String
+    let number: String
+    var type: String? = nil
+    var sodium: String? = nil
+}
+
+struct JavaLoaderVersion: Decodable, Identifiable, Hashable {
+    let id: String
+    let stable: Bool
+}
+
+/// One line of a streaming java-* command: progress, a device code, or a result.
+struct JavaEvent: Decodable {
+    let type: String
+    var phase: String? = nil
+    var completedBytes: UInt64? = nil
+    var totalBytes: UInt64? = nil
+    var message: String? = nil
+    var code: String? = nil
+    var url: String? = nil
+    var expiresAt: Double? = nil
+}
+
+@MainActor
+final class JavaEditionModel: ObservableObject {
+    static let shared = JavaEditionModel()
+
+    @Published var status: JavaStatus?
+    @Published var versions: [JavaVersion] = []
+    @Published var latestRelease: String?
+    /// What the running java-* operation is doing ("Installing", "Starting"); nil when none runs
+    @Published var operation: String?
+    @Published var progress: JavaEvent?
+    @Published var signInCode: String?
+    @Published var signInURL: String?
+    @Published var signInExpires: Date?
+    @Published var signInMessage = ""
+    @Published var signingIn = false
+    @Published var error: String?
+    @Published var selectedInstanceID: String? = UserDefaults.standard.string(forKey: "javaInstance") {
+        didSet { UserDefaults.standard.set(selectedInstanceID, forKey: "javaInstance") }
+    }
+
+    private weak var launcher: LauncherModel?
+    private var process: Process?
+    private var signInProcess: Process?
+
+    func attach(_ model: LauncherModel) { launcher = model }
+
+    var instances: [JavaInstance] { status?.instances ?? [] }
+    var accounts: JavaAccounts { status?.accounts ?? JavaAccounts() }
+    var selectedInstance: JavaInstance? {
+        instances.first { $0.id == selectedInstanceID } ?? instances.first
+    }
+    var running: Bool { status?.running != nil }
+    var busy: Bool { operation != nil }
+
+    // MARK: backend
+
+    func data(_ arguments: [String]) async throws -> Data {
+        guard let launcher else { throw NSError(domain: "Java", code: 1, userInfo: [NSLocalizedDescriptionKey: "The launcher is not ready."]) }
+        let task = try launcher.command(arguments)
+        return try await Task.detached {
+            let output = Pipe(), errors = Pipe()
+            task.standardOutput = output
+            task.standardError = errors
+            try task.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let message = errors.fileHandleForReading.readDataToEndOfFile()
+            task.waitUntilExit()
+            guard task.terminationStatus == 0 else {
+                let text = String(decoding: message, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                throw NSError(domain: "Java", code: Int(task.terminationStatus),
+                              userInfo: [NSLocalizedDescriptionKey: text.isEmpty ? "The Java Edition operation failed." : text])
+            }
+            return data
+        }.value
+    }
+
+    func request<T: Decodable>(_ arguments: [String], as type: T.Type) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await data(arguments))
+    }
+
+    /// Runs a streaming command: JSON lines go to `event`, the rest (the game's log) to Activity.
+    private func stream(_ arguments: [String], event: @escaping @MainActor (JavaEvent) -> Void) async -> Int32 {
+        guard let launcher else { return 1 }
+        do {
+            let task = try launcher.command(arguments)
+            let pipe = Pipe(), errors = Pipe()
+            task.standardOutput = pipe
+            task.standardError = errors
+            try task.run()
+            if arguments.first == "java-sign-in" { signInProcess = task } else { process = task }
+            let failure = await Task.detached { () -> String in
+                var buffer = Data()
+                func deliver(_ line: Data) async {
+                    if let parsed = try? JSONDecoder().decode(JavaEvent.self, from: line) {
+                        await MainActor.run { event(parsed) }
+                    } else {
+                        let text = String(decoding: line, as: UTF8.self)
+                        await MainActor.run { launcher.appendLog(text) }
+                    }
+                }
+                while true {
+                    let chunk = pipe.fileHandleForReading.availableData
+                    if chunk.isEmpty { break }
+                    buffer.append(chunk)
+                    while let newline = buffer.firstIndex(of: 10) {
+                        let line = Data(buffer[...newline]); buffer.removeSubrange(...newline)
+                        await deliver(line)
+                    }
+                    if buffer.count > 262_144 { await deliver(buffer); buffer.removeAll() }
+                }
+                if !buffer.isEmpty { await deliver(buffer) }
+                let message = errors.fileHandleForReading.readDataToEndOfFile()
+                task.waitUntilExit()
+                return String(decoding: message, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            }.value
+            if arguments.first == "java-sign-in" { signInProcess = nil } else { process = nil }
+            if task.terminationStatus != 0 && task.terminationStatus != 130 {
+                error = failure.isEmpty ? "The Java Edition operation failed. See Activity for details." : failure
+                launcher.appendLog((failure.isEmpty ? "Java Edition operation failed" : failure) + "\n")
+            }
+            return task.terminationStatus
+        } catch {
+            self.error = error.localizedDescription
+            return 1
+        }
+    }
+
+    func refresh() async {
+        do {
+            let value = try await request(["java-status"], as: JavaStatus.self)
+            status = value
+            if selectedInstanceID == nil || !value.instances.contains(where: { $0.id == selectedInstanceID }) {
+                selectedInstanceID = value.instances.first?.id
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    func loadVersions(snapshots: Bool, old: Bool) async {
+        var arguments = ["java-versions"]
+        if snapshots { arguments += ["--include", "snapshot"] }
+        if old { arguments += ["--include", "old_beta", "--include", "old_alpha"] }
+        do {
+            let list = try await request(arguments, as: JavaVersionList.self)
+            versions = list.versions
+            latestRelease = list.latest["release"] ?? nil
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The newest Sodium and Iris for a game version and loader ({"sodium": "0.6.13…", "iris": nil})
+    func addonVersions(game: String, loader: String) async -> [String: String?] {
+        (try? await request(["java-addons", "--game", game, "--loader", loader], as: [String: String?].self)) ?? [:]
+    }
+
+    func addonVersionList(_ addon: String, game: String, loader: String) async -> [JavaAddonVersion] {
+        struct Listing: Decodable { let versions: [JavaAddonVersion] }
+        return (try? await request(["java-addon-versions", "--addon", addon, "--game", game, "--loader", loader],
+                                   as: Listing.self))?.versions ?? []
+    }
+
+    private func encodedPins(_ pins: [String: String]) -> String {
+        (try? JSONEncoder().encode(pins)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    func loaderVersions(_ loader: String, game: String) async -> [JavaLoaderVersion] {
+        struct Listing: Decodable { let versions: [JavaLoaderVersion] }
+        return (try? await request(["java-loader-versions", "--loader", loader, "--game", game], as: Listing.self))?.versions ?? []
+    }
+
+    // MARK: installations
+
+    func create(name: String, game: String, loader: String, loaderVersion: String?, addons: [String],
+                addonVersions: [String: String] = [:]) async -> Bool {
+        var arguments = ["java-instance-create", "--name", name, "--game", game, "--loader", loader,
+                         "--addons", addons.joined(separator: ","), "--addon-versions", encodedPins(addonVersions)]
+        if let loaderVersion, loader != "vanilla" { arguments += ["--loader-version", loaderVersion] }
+        do {
+            let created = try await request(arguments, as: JavaInstance.self)
+            selectedInstanceID = created.id
+            await refresh()
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func save(_ instance: JavaInstance, name: String, game: String, loader: String, loaderVersion: String?, addons: [String],
+              addonVersions: [String: String] = [:], memory: Int, renderer: String, width: Int?, height: Int?, jvmArguments: [String], account: String?) async -> Bool {
+        var arguments = ["java-instance-edit", "--instance", instance.id, "--name", name, "--game", game, "--loader", loader,
+                         "--addons", addons.joined(separator: ","), "--addon-versions", encodedPins(addonVersions),
+                         "--memory", String(memory), "--renderer", renderer, "--account", account ?? ""]
+        if let loaderVersion, loader != "vanilla" { arguments += ["--loader-version", loaderVersion] }
+        if let width, let height { arguments += ["--width", String(width), "--height", String(height)] }
+        else { arguments.append("--default-size") }
+        if let encoded = try? JSONEncoder().encode(jvmArguments) {
+            arguments += ["--jvm-arguments", String(decoding: encoded, as: UTF8.self)]
+        }
+        do {
+            _ = try await request(arguments, as: JavaInstance.self)
+            await refresh()
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    func duplicate(_ instance: JavaInstance) async {
+        do {
+            let copy = try await request(["java-instance-duplicate", "--instance", instance.id], as: JavaInstance.self)
+            selectedInstanceID = copy.id
+        } catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+
+    func delete(_ instance: JavaInstance) async {
+        let alert = NSAlert()
+        if let linked = instance.linked {
+            alert.messageText = "Remove “" + instance.name + "” from Blockintosh?"
+            alert.informativeText = "Its folder, worlds and mods stay where they are" + (linked.source == "Folder" ? "" : ", in " + linked.source)
+                + ". Blockintosh won’t list it again unless you find it with Find Installation."
+            alert.addButton(withTitle: "Remove")
+        } else {
+            alert.messageText = "Delete “" + instance.name + "”?"
+            alert.informativeText = "Its worlds, mods, resource packs and settings are moved out of Blockintosh’s installations. Shared game files stay for other installations."
+            alert.addButton(withTitle: "Delete")
+        }
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do { _ = try await data(["java-instance-delete", "--instance", instance.id]) }
+        catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+
+    /// Find Installation: pick another launcher's instance or a game folder, and link it
+    func findInstallation() async {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a Minecraft installation: a Prism, Modrinth or CurseForge instance, or a game folder with its saves and options.txt."
+        panel.prompt = "Add Installation"
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let added = try await request(["java-instance-link", "--path", url.path], as: JavaInstance.self)
+            selectedInstanceID = added.id
+            error = nil
+        } catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+
+    func openFolder(_ instance: JavaInstance, subfolder: String? = nil) {
+        var url = URL(fileURLWithPath: instance.gameDirectory, isDirectory: true)
+        if let subfolder { url.appendPathComponent(subfolder, isDirectory: true) }
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(url)
+    }
+
+    // MARK: install and play
+
+    private func receiveProgress(_ event: JavaEvent) {
+        switch event.type {
+        case "download-progress": progress = event
+        case "installed": progress = nil
+        case "progress": if let message = event.message { launcher?.appendLog(message + "\n") }
+        default: break
+        }
+    }
+
+    func install(_ instance: JavaInstance) {
+        guard !busy else { return }
+        operation = "Installing"
+        error = nil
+        launcher?.appendLog("\n› Installing " + instance.name + " (Minecraft " + instance.game + ")\n")
+        Task {
+            _ = await stream(["java-install", "--instance", instance.id]) { self.receiveProgress($0) }
+            operation = nil; progress = nil
+            await refresh()
+        }
+    }
+
+    func play(_ instance: JavaInstance) {
+        guard !busy, !running else { return }
+        guard !accounts.accounts.isEmpty || LauncherModel.javaOfflineDevelopment else {
+            error = "Sign in to Minecraft: Java Edition in Accounts first."
+            return
+        }
+        operation = "Starting"
+        error = nil
+        launcher?.appendLog("\n› Playing " + instance.name + " (Minecraft " + instance.game + ")\n")
+        Task {
+            // the status poll below shows the game running once Java has started it
+            let poll = Task { @MainActor in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(2))
+                    await refresh()
+                    if running { operation = "Playing"; progress = nil }
+                }
+            }
+            _ = await stream(["java-play", "--instance", instance.id]) { self.receiveProgress($0) }
+            poll.cancel()
+            operation = nil; progress = nil
+            await refresh()
+        }
+    }
+
+    func stop() {
+        Task {
+            _ = try? await data(["java-stop"])
+            await refresh()
+        }
+    }
+
+    // MARK: accounts
+
+    func signIn() {
+        guard !signingIn else { return }
+        signingIn = true
+        signInCode = nil; signInURL = nil; signInExpires = nil
+        signInMessage = "Contacting Microsoft for Java Edition sign-in…"
+        error = nil
+        Task {
+            _ = await stream(["java-sign-in"]) { [self] event in
+                if let message = event.message { signInMessage = message }
+                if event.type == "device" {
+                    signInCode = event.code; signInURL = event.url
+                    signInExpires = event.expiresAt.map { Date(timeIntervalSince1970: $0) }
+                } else {
+                    signInCode = nil; signInURL = nil; signInExpires = nil
+                    // device codes never reach Activity
+                    if let message = event.message { launcher?.appendLog(message + "\n") }
+                }
+            }
+            signingIn = false
+            signInCode = nil; signInURL = nil; signInExpires = nil
+            await refresh()
+        }
+    }
+
+    func cancelSignIn() { signInProcess?.interrupt(); signInMessage = "Cancelling sign-in…" }
+
+    func openSignIn() {
+        guard let address = signInURL, let url = URL(string: address), url.scheme == "https" else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func copySignInCode() {
+        guard let code = signInCode else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+    }
+
+    func selectAccount(_ account: JavaAccount) async {
+        do { _ = try await data(["java-account-select", "--account", account.id]) }
+        catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+
+    func setOffline(_ enabled: Bool) async {
+        status?.accounts.offline = enabled
+        do { _ = try await data(["java-offline", "--enabled", enabled ? "on" : "off"]) }
+        catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+
+    func signOut(_ account: JavaAccount) async {
+        do { _ = try await data(["java-sign-out", "--account", account.id]) }
+        catch { self.error = error.localizedDescription }
+        await refresh()
+    }
+}
+
+extension LauncherModel {
+    /// Development launchers may play Java Edition without signing in when BOM_JAVA_OFFLINE_NAME is set (never packaged).
+    static var javaOfflineDevelopment: Bool {
+        !LauncherRelease.isPackaged && ProcessInfo.processInfo.environment["BOM_JAVA_OFFLINE_NAME"] != nil
+    }
+}
+
+/// A Java player's portrait: their initial on the launcher's tile (Java skins aren't fetched yet).
+struct JavaPortrait: View {
+    let name: String
+    var size: CGFloat = 34
+    var body: some View {
+        PlayerPortrait(name: name, size: size)
+    }
+}
+
+// MARK: - Play
+
+struct JavaPlayPage: View {
+    @EnvironmentObject private var model: LauncherModel
+    @ObservedObject private var java = JavaEditionModel.shared
+    let navigate: (LauncherPage) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // the game's key art, as the Dungeons and Legends pages show theirs
+            ZStack(alignment: .bottomLeading) {
+                GeometryReader { geometry in
+                    if let image = LauncherImages.asset(.javaKeyArt) {
+                        Image(nsImage: image).resizable().interpolation(.high).scaledToFill()
+                            .frame(width: geometry.size.width, height: geometry.size.height).clipped()
+                    } else {
+                        LauncherTheme.header
+                    }
+                }
+                LinearGradient(colors: [.clear, .clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                Text(heroNote).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.9))
+                    .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
+                    .padding(.horizontal, 20).padding(.bottom, 14)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Minecraft: Java Edition key art. " + heroNote)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            .overlay(alignment: .top) {
+                if let error = java.error {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                        Text(error).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button { java.error = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                    }.padding(12).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 8)).padding(16)
+                }
+            }
+            playBar
+        }
+        .task {
+            java.attach(model)
+            await java.refresh()
+        }
+    }
+
+    private var heroNote: String {
+        guard let status = java.status else { return "Loading…" }
+        if status.intel { return "Runs natively with Apple’s OpenGL." }
+        return status.winemetalgl
+            ? "Runs natively on Apple silicon, with OpenGL 4.6 on Metal through WineMetalGL."
+            : (status.winemetalglReason ?? "Runs natively with Apple’s OpenGL.")
+    }
+
+    private var instancePicker: some View {
+        Menu {
+            ForEach(java.instances) { instance in
+                Button { java.selectedInstanceID = instance.id } label: {
+                    if instance.id == java.selectedInstance?.id { Label(instance.name + " · " + instance.subtitle, systemImage: "checkmark") }
+                    else { Text(instance.name + " · " + instance.subtitle) }
+                }
+            }
+            Divider()
+            Button("Manage installations…") { navigate(.builds) }
+        } label: {
+            HStack(spacing: 10) {
+                LauncherAssetImage(.minecraftBlock).frame(width: 30, height: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(java.selectedInstance?.name ?? "No installation").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text(java.selectedInstance?.subtitle ?? "Create one in Installations")
+                        .font(.system(size: 10)).foregroundStyle(LauncherTheme.muted).lineLimit(1)
+                }
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(LauncherTheme.muted)
+            }.contentShape(Rectangle())
+        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Installation: " + (java.selectedInstance?.name ?? "none"))
+    }
+
+    @ViewBuilder private var playButton: some View {
+        if let progress = java.progress, progress.type == "download-progress" {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(progressTitle(progress)).font(.system(size: 12, weight: .heavy))
+                ProgressView(value: fraction(progress)).progressViewStyle(.linear).tint(LauncherTheme.mint)
+                Text(progressDetail(progress)).font(.system(size: 10)).foregroundStyle(LauncherTheme.muted).monospacedDigit()
+            }.padding(.horizontal, 14).frame(width: 236, height: 52)
+                .background(LauncherTheme.header, in: RoundedRectangle(cornerRadius: 3))
+        } else if java.running {
+            Button { java.stop() } label: {
+                HStack(spacing: 10) { Image(systemName: "stop.fill"); Text("STOP") }.frame(width: 236, height: 52)
+            }.buttonStyle(PlayButtonStyle()).help("Quit Minecraft (it saves first)")
+        } else if java.instances.isEmpty {
+            Button { navigate(.builds) } label: { Text("NEW INSTALLATION").frame(width: 236, height: 52) }
+                .buttonStyle(PlayButtonStyle())
+        } else {
+            Button { if let instance = java.selectedInstance { java.play(instance) } } label: {
+                HStack(spacing: 10) {
+                    if java.busy { LauncherProgressRing(symbol: "play.fill", tint: .white, size: 20) }
+                    Text(java.busy ? (java.operation ?? "WORKING").uppercased() : "PLAY")
+                }.frame(width: 236, height: 52)
+            }.buttonStyle(PlayButtonStyle()).disabled(java.busy || java.selectedInstance == nil)
+                .help("Install anything missing and start Minecraft " + (java.selectedInstance?.game ?? ""))
+        }
+    }
+
+    private var playBar: some View {
+        HStack(spacing: 16) {
+            instancePicker.frame(maxWidth: .infinity, alignment: .leading)
+            playButton
+            accountChip.frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(.horizontal, 20).frame(height: 80)
+        .background(LauncherTheme.bar)
+        .launcherGlass(cornerRadius: 0)
+        .overlay(alignment: .top) { Rectangle().fill(Color.black.opacity(0.5)).frame(height: 1) }
+    }
+
+    @ViewBuilder private var accountChip: some View {
+        if let account = java.accounts.current {
+            HStack(spacing: 10) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(account.name).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Text("Java Edition").font(.system(size: 10)).foregroundStyle(LauncherTheme.muted).lineLimit(1)
+                }
+                JavaPortrait(name: account.name)
+            }.accessibilityElement(children: .combine)
+        } else {
+            Button("Sign in to Java Edition") { navigate(.accounts) }
+                .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundStyle(LauncherTheme.mint)
+        }
+    }
+
+    private func fraction(_ event: JavaEvent) -> Double {
+        guard let total = event.totalBytes, total > 0, let done = event.completedBytes else { return event.phase == "complete" ? 1 : 0 }
+        return min(1, Double(done) / Double(total))
+    }
+
+    private func progressTitle(_ event: JavaEvent) -> String {
+        switch event.phase {
+        case "downloading": "DOWNLOADING \(Int(fraction(event) * 100))%"
+        case "java": "DOWNLOADING JAVA \(Int(fraction(event) * 100))%"
+        case "natives": "PREPARING LIBRARIES"
+        case "complete": "INSTALLED"
+        default: "PREPARING"
+        }
+    }
+
+    private func progressDetail(_ event: JavaEvent) -> String {
+        guard let total = event.totalBytes, total > 0 else { return "Reading Minecraft’s version files…" }
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        return formatter.string(fromByteCount: Int64(clamping: event.completedBytes ?? 0)) + " of " +
+            formatter.string(fromByteCount: Int64(clamping: total))
+    }
+}
+
+// MARK: - Installations
+
+struct JavaInstallationsPage: View {
+    @EnvironmentObject private var model: LauncherModel
+    @ObservedObject private var java = JavaEditionModel.shared
+    @State private var editing: JavaInstance?
+    @State private var creating = false
+
+    var body: some View {
+        LauncherPageShell(title: "Installations", subtitle: "Java Edition versions, each with its own worlds, mods and settings · Prism, Modrinth, CurseForge and Minecraft Launcher instances appear here too") {
+            Button { creating = true } label: { Label("NEW INSTALLATION", systemImage: "plus.circle.fill") }
+                .buttonStyle(MintButtonStyle())
+            Button { Task { await java.findInstallation() } } label: { Label("Find Installation", systemImage: "folder.badge.plus") }
+        } content: {
+            DashboardFrame {
+                if java.instances.isEmpty {
+                    LauncherEmpty(title: "No Java Edition installations yet",
+                                  message: "Create one for any Minecraft version, with or without a mod loader. Its game files download when you first play it.",
+                                  symbol: "square.stack.3d.up")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(java.instances) { instance in
+                            row(instance)
+                            if instance.id != java.instances.last?.id { LauncherDivider() }
+                        }
+                    }
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+            if let error = java.error { LauncherNote(error).padding(.top, 10) }
+            if let unsupported = java.status?.unsupported, !unsupported.isEmpty {
+                LauncherNote("Not shown yet: " + unsupported.map { $0.name + " (" + $0.source + ", " + $0.loader.capitalized + ")" }
+                    .joined(separator: ", ") + ". Blockintosh doesn’t play Forge or NeoForge yet.").padding(.top, 10)
+            }
+        }
+        .sheet(isPresented: $creating) { JavaInstanceSheet(instance: nil).environmentObject(model) }
+        .sheet(item: $editing) { instance in JavaInstanceSheet(instance: instance).environmentObject(model) }
+        .task {
+            java.attach(model)
+            await java.refresh()
+        }
+    }
+
+    private func row(_ instance: JavaInstance) -> some View {
+        HStack(spacing: 14) {
+            LauncherAssetImage(.minecraftBlock).frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(instance.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(instance.subtitle + (instance.lastPlayed.map { " · played " + Date(timeIntervalSince1970: TimeInterval($0)).formatted(.relative(presentation: .named)) } ?? ""))
+                    .font(.system(size: 11)).foregroundStyle(LauncherTheme.muted).lineLimit(1)
+            }
+            Spacer(minLength: 10)
+            Button("PLAY") { java.selectedInstanceID = instance.id; java.play(instance) }
+                .buttonStyle(MintButtonStyle()).disabled(java.busy || java.running)
+            Button { java.openFolder(instance) } label: { Image(systemName: "folder") }
+                .buttonStyle(.plain).help("Open its game folder (saves, mods, resource packs, shader packs)")
+            Menu {
+                Button("Edit…") { editing = instance }
+                Button("Duplicate") { Task { await java.duplicate(instance) } }
+                Button("Download game files") { java.install(instance) }.disabled(java.busy)
+                Divider()
+                Button(instance.linked == nil ? "Delete…" : "Remove from Blockintosh…", role: .destructive) { Task { await java.delete(instance) } }
+                    .disabled(java.status?.running?.instance == instance.id)
+            } label: { Image(systemName: "ellipsis").frame(width: 20, height: 24) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("Actions for " + instance.name)
+        }.padding(.vertical, 10).padding(.horizontal, 6)
+    }
+}
+
+/// New installation, or an installation's settings: name, version, mod loader, renderer, memory, window and Java arguments.
+struct JavaInstanceSheet: View {
+    @EnvironmentObject private var model: LauncherModel
+    @ObservedObject private var java = JavaEditionModel.shared
+    @Environment(\.dismiss) private var dismiss
+    let instance: JavaInstance?
+
+    @State private var name = ""
+    @State private var game = ""
+    /// vanilla, fabric or quilt; Sodium and Iris are mods on top of Fabric or Quilt
+    @State private var loader = "vanilla"
+    @State private var sodium = false
+    @State private var iris = false
+    /// the chosen Sodium and Iris versions (Modrinth version IDs); none means the newest (for Sodium with Iris: Iris's)
+    @State private var pins: [String: String] = [:]
+    @State private var sodiumVersions: [JavaAddonVersion] = []
+    @State private var irisVersions: [JavaAddonVersion] = []
+    @State private var addonVersions: [String: String?] = [:]
+    @State private var loaderVersion: String?
+    @State private var loaderVersions: [JavaLoaderVersion] = []
+    @State private var snapshots = false
+    @State private var old = false
+    @State private var memory = 4096.0
+    @State private var renderer = "winemetalgl"
+    @State private var customSize = false
+    @State private var width = "1280"
+    @State private var height = "720"
+    @State private var jvmArguments = ""
+    @State private var account: String?
+    @State private var saving = false
+    @State private var message: String?
+
+    private var memoryLimit: Double {
+        let gigabytes = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
+        return max(2048, min(32768, (gigabytes * 0.75).rounded(.down) * 1024))
+    }
+    private var selectedVersion: JavaVersion? { java.versions.first { $0.id == game } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(instance == nil ? "New installation" : "Edit installation").font(.system(size: 18, weight: .bold))
+            Form {
+                TextField("Name", text: $name)
+                Picker("Version", selection: $game) {
+                    ForEach(java.versions) { version in
+                        Text(version.id + (version.type == "release" ? "" : " (" + version.type.replacingOccurrences(of: "_", with: " ") + ")"))
+                            .tag(version.id)
+                    }
+                }
+                HStack {
+                    Toggle("Snapshots", isOn: $snapshots)
+                    Toggle("Old betas and alphas", isOn: $old)
+                }.font(.system(size: 11))
+                Picker("Mod loader", selection: $loader) {
+                    Text("None").tag("vanilla")
+                    Text("Fabric").tag("fabric")
+                    Text("Quilt").tag("quilt")
+                }.pickerStyle(.segmented)
+                Toggle(isOn: Binding(get: { sodium }, set: { on in
+                    sodium = on
+                    if !on { iris = false }
+                    if on && loader == "vanilla" { loader = "fabric" }
+                })) {
+                    Text("Sodium")
+                    Text("A faster renderer, for higher frame rates.")
+                }
+                Toggle(isOn: Binding(get: { iris }, set: { on in
+                    iris = on
+                    if on { sodium = true }
+                    if on && loader == "vanilla" { loader = "fabric" }
+                })) {
+                    Text("Iris Shaders")
+                    Text("Shader packs, from the Shader Packs tab. Needs Sodium.")
+                }
+                if iris && !irisVersions.isEmpty { addonPicker("Iris version", "iris", irisVersions, newest: "Newest") }
+                if sodium && !sodiumVersions.isEmpty {
+                    addonPicker("Sodium version", "sodium", sodiumVersions, newest: iris ? "The one Iris needs" : "Newest")
+                }
+                if !addons.isEmpty {
+                    LauncherNote(addonNote)
+                }
+                if let warning = sodiumWarning { LauncherNote(warning) }
+                if loader != "vanilla" {
+                    if loaderVersions.isEmpty {
+                        LauncherNote(loader.capitalized + " has no loader for Minecraft " + game + ".")
+                    } else {
+                        Picker("Loader version", selection: Binding(get: { loaderVersion ?? "" }, set: { loaderVersion = $0 })) {
+                            ForEach(loaderVersions) { item in Text(item.id + (item.stable ? "" : " (beta)")).tag(item.id) }
+                        }
+                    }
+                }
+                if instance != nil {
+                    Picker("Graphics", selection: $renderer) {
+                        Text("WineMetalGL (OpenGL 4.6 on Metal)").tag("winemetalgl")
+                        Text("Apple OpenGL 4.1").tag("apple")
+                    }
+                    if let version = selectedVersion, !version.winemetalgl {
+                        LauncherNote("Minecraft " + version.id + " uses LWJGL 2, so it plays with Apple’s OpenGL.")
+                    }
+                    LabeledContent("Memory") {
+                        HStack {
+                            Slider(value: $memory, in: 1024...memoryLimit, step: 512)
+                            Text(String(format: "%.1f GB", memory / 1024)).monospacedDigit().frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                    Toggle("Custom window size", isOn: $customSize)
+                    if customSize {
+                        HStack {
+                            TextField("Width", text: $width).frame(width: 80)
+                            Text("×")
+                            TextField("Height", text: $height).frame(width: 80)
+                        }
+                    }
+                    Picker("Account", selection: $account) {
+                        Text("Selected Java account").tag(String?.none)
+                        ForEach(java.accounts.accounts) { item in Text(item.name).tag(String?.some(item.id)) }
+                    }
+                    TextField("Java arguments", text: $jvmArguments, prompt: Text("-XX:+UseG1GC …"))
+                        .font(.system(size: 11, design: .monospaced))
+                }
+            }.formStyle(.grouped)
+            if let message { LauncherNote(message) }
+            HStack {
+                if instance != nil, let folder = instance?.gameDirectory {
+                    Button("Open folder") { NSWorkspace.shared.open(URL(fileURLWithPath: folder, isDirectory: true)) }
+                }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(instance == nil ? "Create" : "Save") { Task { await save() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty || game.isEmpty
+                              || (loader != "vanilla" && loaderVersion == nil) || !addonsAvailable)
+            }
+        }
+        .padding(22).frame(width: 520)
+        .task {
+            if let instance {
+                name = instance.name; game = instance.game; loader = instance.loader
+                sodium = (instance.addons ?? []).contains("sodium"); iris = (instance.addons ?? []).contains("iris")
+                pins = instance.addonVersions ?? [:]
+                loaderVersion = instance.loaderVersion
+                memory = Double(instance.memory ?? 4096); renderer = instance.renderer ?? "winemetalgl"
+                if let w = instance.width, let h = instance.height { customSize = true; width = String(w); height = String(h) }
+                jvmArguments = (instance.jvmArguments ?? []).joined(separator: " ")
+                account = instance.account
+            }
+            await java.loadVersions(snapshots: snapshots, old: old)
+            if game.isEmpty { game = java.latestRelease ?? java.versions.first?.id ?? "" }
+            if name.isEmpty { name = "Minecraft " + game }
+            await reloadLoaders()
+        }
+        .onChange(of: snapshots) { Task { await java.loadVersions(snapshots: snapshots, old: old) } }
+        .onChange(of: old) { Task { await java.loadVersions(snapshots: snapshots, old: old) } }
+        .onChange(of: game) { old, new in
+            if instance == nil && (name.isEmpty || name == "Minecraft " + old) { name = "Minecraft " + new }
+            Task { await reloadLoaders() }
+        }
+        .onChange(of: loader) { _, new in
+            if new == "vanilla" { sodium = false; iris = false }
+            Task { await reloadLoaders() }
+        }
+        .onChange(of: sodium) { Task { await reloadLoaders() } }
+    }
+
+    private var addons: [String] { (sodium ? ["sodium"] : []) + (iris ? ["iris"] : []) }
+    private var chosenPins: [String: String] { pins.filter { addons.contains($0.key) } }
+
+    private func addonPicker(_ title: String, _ addon: String, _ versions: [JavaAddonVersion], newest: String) -> some View {
+        Picker(title, selection: Binding(get: { pins[addon] ?? "" }, set: { pins[addon] = $0.isEmpty ? nil : $0 })) {
+            Text(newest).tag("")
+            ForEach(versions) { version in
+                Text(version.number + (version.type == nil || version.type == "release" ? "" : " (" + (version.type ?? "") + ")"))
+                    .tag(version.id)
+            }
+        }
+    }
+
+    /// A Sodium other than the one the chosen Iris was built for may refuse to start with it.
+    private var sodiumWarning: String? {
+        guard iris, let sodiumPin = pins["sodium"] else { return nil }
+        let chosenIris = pins["iris"].flatMap { id in irisVersions.first { $0.id == id } } ?? irisVersions.first { $0.type == "release" } ?? irisVersions.first
+        guard let needed = chosenIris?.sodium, needed != sodiumPin else { return nil }
+        let name = sodiumVersions.first { $0.id == needed }?.number ?? "another version"
+        return "This Iris was built for Sodium " + name + ". A different Sodium may refuse to start with it."
+    }
+    private var addonsAvailable: Bool { addons.allSatisfy { (addonVersions[$0] ?? nil) != nil } }
+    private var addonNote: String {
+        let names = ["sodium": "Sodium", "iris": "Iris"]
+        if addonVersions.isEmpty { return "Checking Modrinth…" }
+        if let missing = addons.first(where: { (addonVersions[$0] ?? nil) == nil }) {
+            return (names[missing] ?? missing) + " has no release for Minecraft " + game + " yet."
+        }
+        return addons.map { names[$0] ?? $0 }.joined(separator: " and ") + " from Modrinth, installed with "
+            + loader.capitalized + " and kept up to date."
+    }
+
+    private func reloadAddonVersions() async {
+        guard loader != "vanilla", !game.isEmpty else { sodiumVersions = []; irisVersions = []; return }
+        async let sodiumList = java.addonVersionList("sodium", game: game, loader: loader)
+        async let irisList = java.addonVersionList("iris", game: game, loader: loader)
+        sodiumVersions = await sodiumList
+        irisVersions = await irisList
+        // a version chosen for another game version or loader goes back to the newest
+        if let pin = pins["sodium"], !sodiumVersions.contains(where: { $0.id == pin }) { pins["sodium"] = nil }
+        if let pin = pins["iris"], !irisVersions.contains(where: { $0.id == pin }) { pins["iris"] = nil }
+    }
+
+    private func reloadLoaders() async {
+        await reloadAddonVersions()
+        if addons.isEmpty { addonVersions = [:] }
+        else {
+            addonVersions = [:]
+            addonVersions = await java.addonVersions(game: game, loader: loader)
+        }
+        guard loader != "vanilla", !game.isEmpty else { loaderVersions = []; return }
+        let listed = await java.loaderVersions(loader, game: game)
+        loaderVersions = listed
+        if loaderVersion == nil || !listed.contains(where: { $0.id == loaderVersion }) {
+            loaderVersion = (listed.first { $0.stable } ?? listed.first)?.id
+        }
+    }
+
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if let instance {
+            let size = customSize ? (Int(width), Int(height)) : (nil, nil)
+            if customSize && (size.0 == nil || size.1 == nil) { message = "Enter the window size in pixels."; return }
+            let arguments = jvmArguments.split(separator: " ").map(String.init)
+            if await java.save(instance, name: trimmed, game: game, loader: loader, loaderVersion: loaderVersion,
+                               addons: addons, addonVersions: chosenPins, memory: Int(memory), renderer: renderer, width: size.0, height: size.1,
+                               jvmArguments: arguments, account: account) {
+                dismiss()
+            } else { message = java.error }
+        } else if await java.create(name: trimmed, game: game, loader: loader, loaderVersion: loaderVersion, addons: addons,
+                                           addonVersions: chosenPins) {
+            dismiss()
+        } else { message = java.error }
+    }
+}
+
+// MARK: - Accounts
+
+/// Java Edition's sign-ins, on the Accounts page: Mojang accepts only its own launcher's Microsoft client, so Java
+/// Edition signs in apart from Bedrock (with a code at microsoft.com/link), and shows which Bedrock account is the same.
+struct JavaAccountsPanel: View {
+    @EnvironmentObject private var model: LauncherModel
+    @ObservedObject private var java = JavaEditionModel.shared
+
+    var body: some View {
+        LauncherPanel(title: "JAVA EDITION") {
+            if java.signingIn {
+                LauncherNote(java.signInMessage)
+                if let code = java.signInCode {
+                    Text(code).font(.system(size: 27, weight: .bold, design: .monospaced)).tracking(2).textSelection(.enabled)
+                        .frame(maxWidth: .infinity).padding(.vertical, 16)
+                        .background(LauncherTheme.frame.opacity(0.4), in: RoundedRectangle(cornerRadius: LauncherLook.radius(13, 4)))
+                    Button("OPEN MICROSOFT", action: java.openSignIn).buttonStyle(MintButtonStyle())
+                    HStack { Button("Copy code", action: java.copySignInCode); Button("Cancel", action: java.cancelSignIn) }
+                    if let deadline = java.signInExpires { LauncherNote("Expires at " + deadline.formatted(date: .omitted, time: .shortened)) }
+                } else {
+                    ProgressView().controlSize(.small)
+                    Button("Cancel sign-in", action: java.cancelSignIn)
+                }
+            } else {
+                // signed-in Java accounts show as squares under Saved Accounts
+                if let current = java.accounts.current {
+                    LauncherDetail(title: "Playing Java as", value: current.name)
+                }
+                Button(java.accounts.accounts.isEmpty ? "SIGN IN TO JAVA EDITION" : "ADD JAVA ACCOUNT") { java.signIn() }
+                    .buttonStyle(MintButtonStyle())
+                LauncherToggle(title: "Play offline when Microsoft can’t be reached",
+                               detail: "Without a connection, an account that has signed in here plays downloaded installations offline: singleplayer and LAN work, online servers don’t.",
+                               isOn: Binding(get: { java.accounts.offline }, set: { on in Task { await java.setOffline(on) } }))
+                LauncherNote("Java Edition signs in with the Microsoft account that owns it, using a code at microsoft.com/link. Only a renewable sign-in is kept, in your Keychain.")
+                if let error = java.error { LauncherNote(error) }
+            }
+        }
+        .task {
+            java.attach(model)
+            await java.refresh()
+        }
+    }
+}

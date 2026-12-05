@@ -540,5 +540,32 @@
     "version": "3.5.9",
     "url": "https://github.com/openssl/openssl/releases/download/openssl-3.5.9/openssl-3.5.9.tar.gz",
     "sha256": "603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a"
+  },
+  "winemetalgl_java": {
+    "repository": "https://github.com/metalsharp/WineMetalGL.git",
+    "version": "4.5.1",
+    "commit": "4af474d6728f5aec17a90c161aa0bf9ab99cb25e",
+    "license": "LGPL-3.0-or-later",
+    "purpose": "OpenGL 4.6 on Metal for Minecraft: Java Edition (scripts/build-winemetalgl-java.py)",
+    "glfw": {
+      "version": "3.4",
+      "url": "https://github.com/glfw/glfw/releases/download/3.4/glfw-3.4.zip",
+      "sha256": "b5ec004b2712fd08e8861dc271428f048775200a2df719ccf575143ba749a3e9"
+    },
+    "sdl": {
+      "version": "3.4.14",
+      "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.14/SDL3-3.4.14.tar.gz",
+      "sha256": "30d4aa2b3037718142b32dffd4e72f917ebb6cc5227150e7bb9c45efb2153aeb"
+    },
+    "lwjgl": {
+      "glfw": {
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-glfw/3.3.3/lwjgl-glfw-3.3.3-natives-macos-arm64.jar",
+        "sha1": "ee8cc78d0a4a5b3b4600fade6d927c9fc320c858"
+      },
+      "sdl": {
+        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl-sdl/3.4.3/lwjgl-sdl-3.4.3-natives-macos-arm64.jar",
+        "sha1": "9165eaef243de41f544decabda5553181667a44d"
+      }
+    }
   }
 }
