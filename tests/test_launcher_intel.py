@@ -114,7 +114,9 @@ class IntelTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 graphics.save_backend(self.profile['id'], 'intel-dxvk')
             profiles.atomic_json(graphics.settings_path(self.profile['id']), {'graphicsBackend': 'intel-vkd3d'})
-            self.assertEqual(graphics.read_backend(self.profile['id']), 'd3dmetal')
+            # Apple silicon's default for this macOS: GPTK 4 on macOS 27, GPTK 3 before it
+            self.assertEqual(graphics.read_backend(self.profile['id']), graphics.default_backend())
+            self.assertIn(graphics.default_backend(), graphics.APPLE_SILICON_BACKENDS)
 
     def test_intel_runs_only_the_x86_64_engine_without_uwp(self):
         with patch.object(service, 'require_game_macos'), patch.object(service, 'require_rosetta'):
