@@ -1312,6 +1312,11 @@ def main():
 
 def cli():
     try:
+        import launcher_java_service as java_service
+        if java_service.handles(sys.argv[1:]):
+            # Java Edition runs natively: no Bedrock profile, prefix or runtime (launcher_java_service.py)
+            java_service.main(java_service.strip_globals(sys.argv[1:]))
+            return 0
         main()
         return 0
     except subprocess.CalledProcessError as error:

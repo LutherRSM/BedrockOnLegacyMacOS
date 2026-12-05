@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AccountsPage: View {
     @EnvironmentObject var model: LauncherModel
+    @ObservedObject private var java = JavaEditionModel.shared
     var body: some View {
         LauncherPageShell(title: "Your accounts",
                           subtitle: model.unifiedSignInEnabled
@@ -17,7 +18,7 @@ struct AccountsPage: View {
             LauncherColumns {
                 DashboardSection(title: "SAVED ACCOUNTS") {
                     DashboardFrame {
-                        if model.accounts.isEmpty {
+                        if model.accounts.isEmpty && java.accounts.accounts.isEmpty {
                             LauncherEmpty(title: model.unifiedSignInEnabled
                                           ? "Connect your Microsoft account" : "Connect an Xbox account",
                                           message: model.unifiedSignInEnabled
@@ -27,6 +28,7 @@ struct AccountsPage: View {
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 10)], spacing: 10) {
                                 ForEach(model.accounts) { account in accountCard(account) }
+                                ForEach(java.accounts.accounts) { account in javaCard(account) }
                             }
                         }
                     }.fixedSize(horizontal: false, vertical: true)
@@ -58,6 +60,7 @@ struct AccountsPage: View {
                                 LauncherNote("Profiles can follow the global account, select another saved account or play offline.")
                                 LauncherNote(model.showingSkin ? "Showing this profile’s selected classic skin." : "Xbox pictures are cached after sign-in. A selected classic skin appears when its texture is available locally.")
                             }
+                            JavaAccountsPanel()
                             LauncherPanel(title: "MICROSOFT STORE") {
                                 Text(model.store.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(LauncherTheme.text)
                                 if model.unifiedSignInEnabled {
@@ -105,6 +108,30 @@ struct AccountsPage: View {
                     Button(account.id == model.globalAccountID ? "SELECTED" : "SELECT ACCOUNT") { model.selectAccount(account.id) }
                         .buttonStyle(MintButtonStyle()).disabled(!model.canOperate)
                 }
+                Spacer(minLength: 0)
+            }.padding(.top, 8)
+            Rectangle().fill(LauncherTheme.text.opacity(0.07)).frame(height: 1).padding(.vertical, 3)
+        }
+    }
+    // a Java Edition sign-in: its own square beside the Microsoft accounts, chosen separately for Java Edition
+    private func javaCard(_ account: JavaAccount) -> some View {
+        let selected = account.id == java.accounts.selected
+        return LauncherTile(selected: selected) {
+            HStack {
+                JavaPortrait(name: account.name, size: 54)
+                Spacer()
+                Menu {
+                    Button("Sign in again") { java.signIn() }.disabled(java.signingIn)
+                    Button("Sign out of Java Edition", role: .destructive) { Task { await java.signOut(account) } }
+                } label: { Image(systemName: "ellipsis").frame(width: 20, height: 24) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).accessibilityLabel("Actions for " + account.name)
+            }
+            Text(account.name).font(.system(size: 18, weight: .bold)).lineLimit(1)
+            Text("JAVA EDITION" + (account.gamertag.map { " · XBOX: " + $0.uppercased() } ?? ""))
+                .font(.system(size: 7, weight: .heavy)).tracking(1).foregroundStyle(LauncherTheme.muted)
+            HStack {
+                Button(selected ? "SELECTED" : "USE FOR JAVA EDITION") { Task { await java.selectAccount(account) } }
+                    .buttonStyle(MintButtonStyle()).disabled(selected)
                 Spacer(minLength: 0)
             }.padding(.top, 8)
             Rectangle().fill(LauncherTheme.text.opacity(0.07)).frame(height: 1).padding(.vertical, 3)

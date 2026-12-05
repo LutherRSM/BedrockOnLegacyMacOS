@@ -136,13 +136,13 @@ def device_challenge(payload, now=None):
                     'expiresAt': (time.time() if now is None else now) + expires}, interval
 
 
-def poll_device(device, deadline, interval, cancelled, emit, post=post_form, clock=time.time):
+def poll_device(device, deadline, interval, cancelled, emit, post=post_form, clock=time.time, client=CLIENT):
     while clock() < deadline:
         if cancelled.wait(min(interval, max(0, deadline - clock()))):
             raise InterruptedError('Sign-in cancelled.')
         if clock() >= deadline:
             break
-        response = post(TOKEN, {'client_id': CLIENT, 'grant_type': 'device_code', 'device_code': device})
+        response = post(TOKEN, {'client_id': client, 'grant_type': 'device_code', 'device_code': device})
         if cancelled.is_set():
             raise InterruptedError('Sign-in cancelled.')
         error = response.get('error')
