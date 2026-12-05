@@ -122,6 +122,8 @@ struct BackendStatus: Codable {
     let graphicsBackend: String
     let graphicsBackends: [GraphicsBackend]
     let highDPI: Bool?
+    /// Blockintosh Intel (x86_64, for Intel Macs): Blockintosh Wine Intel with DXVK and VKD3D-Proton, no FEX
+    var intelBuild: Bool? = nil
     var metal3Fallback: Bool? = nil
     var fexMetalFXScale: String? = nil
     var fexRayTracing: Bool? = nil
@@ -206,9 +208,9 @@ struct StoreLaunchPrompt {
     let accountName: String?
     var message: String {
         if let accountName {
-            return "Xbox account \(accountName) is selected, but Microsoft Store sign-in is still required. Sign in with the same Microsoft account and Minecraft license, then press Play again."
+            return "Xbox account \(accountName) is selected, but this profile still needs Microsoft Store access. Sign in to the Store with the account that owns Minecraft, then press Play again."
         }
-        return "Microsoft Store sign-in is still required to verify your Minecraft license, including for Offline play. Sign in with the account that owns Minecraft, then press Play again."
+        return "This profile needs Microsoft Store access to verify its Minecraft license, including for Offline play. Sign in with the account that owns Minecraft, then press Play again."
     }
 }
 
@@ -290,6 +292,13 @@ final class LauncherModel: ObservableObject {
     @Published var profileAccountChoice = "inherit"
     @Published var effectiveAccountID: String?
     @Published var store = StoreStatus(saved: false, available: false)
+    @Published var unifiedSignInEnabled: Bool {
+        didSet {
+            if oldValue != unifiedSignInEnabled {
+                UserDefaults.standard.set(unifiedSignInEnabled, forKey: "unifiedSignInEnabled.v1")
+            }
+        }
+    }
     var globalAccount: SavedXboxAccount? { accounts.first { $0.id == globalAccountID } }
     var effectiveAccountName: String { effectiveAccountID == nil ? "Offline" : (accounts.first { $0.id == effectiveAccountID }?.name ?? xbox.gamertag ?? "Microsoft account") }
     @Published var xboxSigningIn = false
@@ -348,8 +357,23 @@ final class LauncherModel: ObservableObject {
         (engine == Self.engineID && graphicsBackend == "dxmt" && mullionMetalFXScale != "off") ||
         (engine == Self.engineID && ["d3dmetal", "d3dmetal-gptk3"].contains(graphicsBackend) && gptkMetalFXScale != "off")
     }
-    @Published private(set) var graphicsBackend = "d3dmetal"
+    @Published private(set) var graphicsBackend = LauncherModel.compiledForIntel ? "intel-dxvk" : "d3dmetal"
     @Published private(set) var graphicsBackends: [GraphicsBackend] = []
+    /// Blockintosh Intel.app is this code built for x86_64; its backend says so too (status intelBuild), which also
+    /// covers a source checkout testing the Intel lanes (BOM_INTEL=1).
+    static let compiledForIntel: Bool = {
+        #if arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }()
+    @Published private(set) var intelBuild = LauncherModel.compiledForIntel
+    /// The runtime the selected lane runs Minecraft on, as Settings and the session details show it
+    var runtimeDescription: String {
+        if intelBuild { return "Blockintosh Wine Intel 7.0 · Wine 11.20 · x86_64" }
+        return engine == Self.fexEngineID ? "Blockintosh Wine 7.0 · Wine 11.22 · FEX" : "Blockintosh Wine 7.0 · Wine 11.22 · Rosetta"
+    }
     /// Located Minecraft Dungeons installations, by game ID (dungeons, dungeons2; GameSlots.swift)
     @Published var dungeonsInstalls: [String: DungeonsInstall] = [:]
     /// Whether dungeons-status has answered once, so a Dungeons page doesn't offer DOWNLOAD before it knows
@@ -487,8 +511,11 @@ final class LauncherModel: ObservableObject {
         onboardingPresented = !preview && direct == nil && !UserDefaults.standard.bool(forKey: "onboardingCompleted.v1")
         selectedProfileID = direct?["profile"] as? String ?? UserDefaults.standard.string(forKey: "profile") ?? "default"
         let requestedEngine = Self.canonicalEngine(direct?["engine"] as? String ?? UserDefaults.standard.string(forKey: "engine") ?? Self.engineID)
-        // Retain either supported runtime while recovering stale legacy preferences.
-        engine = direct == nil && ![Self.engineID, Self.fexEngineID].contains(requestedEngine) ? Self.engineID : requestedEngine
+        // Retain either supported runtime while recovering stale legacy preferences. Intel Macs have no FEX:
+        // Blockintosh Intel runs the x86_64 engine alone.
+        engine = (direct == nil && ![Self.engineID, Self.fexEngineID].contains(requestedEngine)) ||
+            (Self.compiledForIntel && requestedEngine == Self.fexEngineID) ? Self.engineID : requestedEngine
+        unifiedSignInEnabled = UserDefaults.standard.object(forKey: "unifiedSignInEnabled.v1") as? Bool ?? LauncherRelease.hasUnifiedAuthEngine
         metalHUD = direct?["metalHUD"] as? Bool ?? UserDefaults.standard.object(forKey: "metalHUD") as? Bool ?? true
         verboseLogging = UserDefaults.standard.bool(forKey: "verboseLogging")
         latencyTrace = UserDefaults.standard.bool(forKey: "latencyTrace")
@@ -540,7 +567,7 @@ final class LauncherModel: ObservableObject {
     /// Text for Activity from a backend that isn't the main service.
     func appendActivity(_ text: String) { appendLog(text) }
 
-    private func command(_ arguments: [String], environment extra: [String: String] = [:], script: String = "launcher_service.py") throws -> Process {
+    func command(_ arguments: [String], environment extra: [String: String] = [:], script: String = "launcher_service.py") throws -> Process {
         guard FileManager.default.fileExists(atPath: workspace + "/scripts/" + script) else {
             throw NSError(domain: "Launcher", code: 2, userInfo: [NSLocalizedDescriptionKey: LauncherRelease.isPackaged ? "The bundled launcher backend is missing. Reinstall Blockintosh." : "Choose the BedrockOnMacOS source folder in Settings."])
         }
@@ -550,7 +577,8 @@ final class LauncherModel: ObservableObject {
         task.arguments = ["-u", "-B", workspace + "/scripts/" + script, "--profile", selectedProfileID, "--runtime", engine] + arguments
         task.currentDirectoryURL = URL(fileURLWithPath: workspace)
         var env = ProcessInfo.processInfo.environment
-        if LauncherRelease.isUnifiedAuth { env["BOM_UNIFIED_AUTH"] = "1" }
+        if LauncherRelease.hasUnifiedAuthEngine { env["BOM_UNIFIED_AUTH"] = "1" }
+        env["BOM_SIGN_IN_MODE"] = unifiedSignInEnabled ? "unified" : "separate"
         if LauncherRelease.unifiedAuthSharesData { env["BOM_UNIFIED_AUTH_DATA"] = "shared" }
         // The backend's own python3 comes first, so the scripts it starts through `#!/usr/bin/env python3` (Xodus runs
         // wine-handoff.py that way) get the same Python, not macOS's 3.9, which lacks tomllib.
@@ -696,6 +724,11 @@ final class LauncherModel: ObservableObject {
             treatmentCacheBackupsPath = result.treatmentCacheBackupsPath
             graphicsBackend = result.graphicsBackend
             graphicsBackends = result.graphicsBackends
+            intelBuild = result.intelBuild ?? Self.compiledForIntel
+            if intelBuild && engine == Self.fexEngineID {
+                engine = Self.engineID
+                Task { await refresh() }
+            }
             runtimeCompatibilityRetry = result.runtimeCompatibilityRetry
             xboxPresence = result.xboxPresence
             xboxAchievements = result.xboxAchievements ?? false
@@ -1145,7 +1178,7 @@ final class LauncherModel: ObservableObject {
         }
     }
 
-    private func appendLog(_ text: String) {
+    func appendLog(_ text: String) {
         // Xbox achievement unlocks become a card over the game, not log noise.
         let text = AchievementToaster.shared.consume(text)
         log += text
@@ -1161,8 +1194,8 @@ final class LauncherModel: ObservableObject {
             task.standardOutput = pipe; task.standardError = pipe
             process = task; busy = true; xboxSigningIn = true
             xboxCode = nil; xboxURL = nil; xboxExpires = nil
-            xboxMessage = LauncherRelease.isUnifiedAuth ? "Opening Microsoft sign-in for Store and Xbox…" : "Contacting Microsoft…"
-            status = LauncherRelease.isUnifiedAuth ? "Microsoft sign-in" : "Xbox sign-in"
+            xboxMessage = "Contacting Microsoft for Xbox sign-in…"
+            status = "Xbox sign-in"
             try task.run()
             Task {
                 await Task.detached {
@@ -1225,9 +1258,9 @@ final class LauncherModel: ObservableObject {
         guard canOperate else { return }
         run(["profile-account", "--account", identifier], label: "Saving profile account")
     }
-    func signInStore(account: String) {
+    func signInStore(profile: String) {
         guard canOperate else { return }
-        run(["account-store-login", "--account", account], label: "Opening Microsoft Store sign-in")
+        run(["account-store-login", "--profile", profile], label: "Opening Microsoft Store sign-in")
     }
 
     func play() { launchMinecraft(editor: false) }
@@ -1242,7 +1275,7 @@ final class LauncherModel: ObservableObject {
         }
         let profile = selectedProfileID, game = selectedPath, runtime = engine
         let metalFX = MetalFXLaunchOptions.current
-        let backend = runtime == Self.fexEngineID ? graphicsBackend : metalFX.gptk3
+        let backend = runtime == Self.fexEngineID || intelBuild ? graphicsBackend : metalFX.gptk3
             ? "d3dmetal-gptk3" : (directConfiguration?["graphicsBackend"] as? String ?? graphicsBackend)
         busy = true; status = "Checking Microsoft Store sign-in…"
         Task {
@@ -1401,7 +1434,8 @@ final class LauncherModel: ObservableObject {
     }
     func switchRuntime(_ requested: String) {
         let identifier = Self.canonicalEngine(requested)
-        guard canOperate, [Self.engineID, Self.fexEngineID].contains(identifier), engine != identifier else { return }
+        guard canOperate, [Self.engineID, Self.fexEngineID].contains(identifier), engine != identifier,
+              !(intelBuild && identifier == Self.fexEngineID) else { return }
         engine = identifier
         if identifier == Self.fexEngineID { graphicsBackend = "fex-vkd3d" }
         gameSession = nil; richGameActivity = nil; remoteGameStarted = nil; richActivityUpdated = .distantPast; localWorldEnded = .distantPast
@@ -1416,7 +1450,7 @@ final class LauncherModel: ObservableObject {
     }
     func installMetalSharp() {
         guard canOperate else { return }
-        run(["install-metalsharp"], label: "Installing Blockintosh Wine 6.0")
+        run(["install-metalsharp"], label: "Installing Blockintosh Wine 7.0")
     }
     func installGPTK3() {
         guard canOperate, supportedRuntime else { return }

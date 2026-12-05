@@ -26,7 +26,7 @@ struct BedrockOnMacOSApp: App {
             CommandGroup(replacing: .newItem) {}
             CommandGroup(after: .appInfo) { CheckForUpdatesButton() }
             CommandMenu("Navigate") {
-                ForEach(Array(LauncherPage.allCases.enumerated()), id: \.element.id) { index, page in
+                ForEach(Array(LauncherPage.allCases.filter { !$0.isJavaOnly }.enumerated()), id: \.element.id) { index, page in
                     Button(page.rawValue) { navigate?.navigate(page) }
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                         .disabled(navigate == nil)

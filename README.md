@@ -60,10 +60,15 @@ Known limits:
 - **Worlds and add-ons.** Backups, `.mcworld` export, and import of worlds,
   packs, add-ons, templates and skin packs, including through Finder's Open
   With. FEX and Rosetta share worlds and add-ons within a profile.
-- **Runtimes.** Blockintosh Wine 6.0 for both FEX and Rosetta. Rosetta offers
+- **Runtimes.** Blockintosh Wine 7.0 for both FEX and Rosetta. Rosetta offers
   Apple's GPTK 4 and GPTK 3 (D3DMetal) and experimental Mullion. FEX uses
   VKD3D-Proton by default, with Mullion as an alternative. Experimental RTX
   ray tracing and DLSS via MetalFX depend on the renderer and content.
+- **Intel Macs** (experimental). `Blockintosh Intel.app`, a separate download,
+  is the same launcher built for x86_64 on Blockintosh Wine Intel 7.0 (Wine
+  11.20). It renders with DXVK (Direct3D 11, the default) or VKD3D-Proton
+  (Direct3D 12, AMD GPUs only), chosen in Settings → Runtime. Game Mode hosts,
+  Windows 10 Edition, FEX and GPTK are Apple silicon only.
 - **Enhancements.** Opt-in LeviLamina client mod loader (choose, upgrade or
   downgrade its version, with a LeviMC mod library), BetterRTX presets, a
   native Vanilla RTX tuner and DLL injection, all in Add-ons → Enhancements.
@@ -97,7 +102,8 @@ included. See [docs/unified-auth.md](docs/unified-auth.md).
 
 | Component | Requirement |
 |---|---|
-| Mac | Apple silicon. Intel Macs are not supported |
+| Mac | Apple silicon, or an Intel Mac with `Blockintosh Intel.app` (experimental) |
+| Intel Macs | MacOS 15.0 or later. VKD3D-Proton needs an AMD GPU; DXVK also runs on Intel graphics |
 | Launcher and FEX gameplay | MacOS 15.0 or later |
 | Rosetta with GPTK 3 | MacOS 15.4 or later, Rosetta installed |
 | Rosetta with GPTK 4 | MacOS 27.0 or later, Rosetta installed |
@@ -110,7 +116,9 @@ included. See [docs/unified-auth.md](docs/unified-auth.md).
 Download the latest release from the
 [website](https://blockintosh.multision.dev) or the
 [releases page](https://github.com/multision/blockintosh-releases/releases).
-Unzip it, move `Blockintosh.app` to Applications and open it. The packaged app
+Unzip it, move `Blockintosh.app` to Applications and open it. On an Intel
+Mac, download `Blockintosh-Intel-<version>.zip` and use `Blockintosh Intel.app`
+instead. The packaged app
 includes its backend and runtimes, so you do not need this repository to play.
 Setup help and troubleshooting are on the
 [documentation page](https://blockintosh.multision.dev/docs.html).

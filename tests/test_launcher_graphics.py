@@ -70,7 +70,7 @@ class GraphicsTests(unittest.TestCase):
         self.assertFalse(runtime_compat.enabled())
 
     def test_each_renderer_uses_its_complete_pair_and_clears_inherited_graphics(self):
-        for backend in (b for b in graphics.BACKENDS if b != 'fex-vkd3d'):
+        for backend in (b for b in graphics.APPLE_SILICON_BACKENDS if b != 'fex-vkd3d'):
             plan = graphics.runtime_plan(backend, self.data)
             for name in plan['missing']:
                 if name == 'GPTK 3.0 stable version metadata':

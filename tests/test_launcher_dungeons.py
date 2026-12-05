@@ -177,6 +177,11 @@ class DungeonsTests(unittest.TestCase):
             self.assertEqual(dungeons.resolve_backend('dungeons2', 'metalsharp-fex', 'fex-vkd3d'), 'fex-vkd3d')
             self.assertEqual(dungeons.resolve_backend('dungeons2', 'mcsoda-x64', 'd3dmetal'), 'd3dmetal')
             self.assertEqual(dungeons.resolve_backend('dungeons', 'mcsoda-x64', 'fex-vkd3d'), dungeons.DEFAULT_BACKEND)
+        # Blockintosh Intel: the profile's Intel renderer, else DXVK; never an Apple-silicon one
+        with patch.object(dungeons, 'INTEL', True), patch('launcher_graphics.DEFAULT', 'intel-dxvk'):
+            self.assertEqual(dungeons.resolve_backend('dungeons2', 'blockintosh-wine-7.0-intel', 'intel-vkd3d'),
+                             'intel-vkd3d')
+            self.assertEqual(dungeons.resolve_backend('dungeons', 'blockintosh-wine-7.0-intel', 'd3dmetal'), 'intel-dxvk')
         self.assertEqual(dungeons.lane_of('fex-mullion'), 'fex')
         self.assertEqual(dungeons.lane_of('dxmt'), 'rosetta')
 

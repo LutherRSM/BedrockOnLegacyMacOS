@@ -116,6 +116,11 @@ jobs:
           xcodebuild -version
           swift build --package-path native/BedrockOnMacOS -c release
 
+      - name: Launcher for Intel Macs (x86_64, release)
+        run: |
+          minimum="$(plutil -extract minimumMacOS raw release.json)"
+          swift build --package-path native/BedrockOnMacOS -c release --triple "x86_64-apple-macosx$minimum"
+
       - name: Windows modules (DLL injector, GPTK DLSS quality)
         run: |
           brew install mingw-w64

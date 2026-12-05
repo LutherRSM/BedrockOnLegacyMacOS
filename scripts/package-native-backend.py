@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Copy the beta's runtime inputs into a relocatable, private app backend.
 
+With --intel, Blockintosh Intel's backend (scripts/build-intel-app.py): Blockintosh Wine Intel (install it with
+install-metalsharp.py --arch intel) and the x86_64 Python (prepare-launcher-auth.py --architecture x86_64), without
+the Apple-silicon runtimes, game hosts, Windows 10 Edition components or Xodus.
+
 External runtime paths are build inputs only. Never copy player prefixes,
 Minecraft downloads, tokens, Keychain entries, logs, or launcher caches.
 """
@@ -196,10 +200,19 @@ def python_site_packages(details):
     raise RuntimeError('The selected build Python has no accessible site-packages directory. Recreate its environment before packaging.')
 
 
-def package(destination, runtime_source, python_source):
-    verify_runtime_inputs(runtime_source)
-    verify_launcher_features(ROOT / 'upstream/xodus/target/release/xodus-cli',
-                             ROOT / 'artifacts/libBlockintoshMetal.dylib')
+INTEL_ENGINE = 'blockintosh-wine-7.0-intel'
+
+
+def package(destination, runtime_source, python_source, intel=False):
+    import launcher_metalsharp
+    if intel:
+        launcher_metalsharp.require_integration(Path(runtime_source) / 'engines' / INTEL_ENGINE, 'intel')
+        if b'bom_command_shortcut_event' not in (ROOT / 'artifacts/libBlockintoshMetal.dylib').read_bytes():
+            raise RuntimeError('Rebuild the native helper with scripts/build-metal-frame-pacing.py before packaging.')
+    else:
+        verify_runtime_inputs(runtime_source)
+        verify_launcher_features(ROOT / 'upstream/xodus/target/release/xodus-cli',
+                                 ROOT / 'artifacts/libBlockintoshMetal.dylib')
     details = json.loads(run([python_source, '-c',
         'import json,sys,sysconfig,ssl,site; print(json.dumps({"prefix":sys.base_prefix,"version":sysconfig.get_python_version(),"sites":sysconfig.get_path("purelib"),"siteCandidates":site.getsitepackages(),"cert":ssl.get_default_verify_paths().cafile}))'],
         capture_output=True, text=True).stdout)
@@ -245,7 +258,7 @@ def package(destination, runtime_source, python_source):
         shutil.copy2(symbols, destination / 'artifacts/diagnostic-wait-symbols.json')
     shutil.copytree(ROOT / 'patches', destination / 'patches')
     for origin, relative in (
-            (ROOT / 'upstream/xodus/target/release/xodus-cli', 'upstream/xodus/target/release/xodus-cli'),
+            *(() if intel else ((ROOT / 'upstream/xodus/target/release/xodus-cli', 'upstream/xodus/target/release/xodus-cli'),)),
             (ROOT / 'artifacts/libBlockintoshMetal.dylib', 'artifacts/libBlockintoshMetal.dylib'),
             (ROOT / ('artifacts/gdk-diagnostic-build/xgameruntime.dll' if DIAGNOSTIC else 'artifacts/gdk-build/xgameruntime.dll'), 'artifacts/gdk-build/xgameruntime.dll'),
             (ROOT / 'artifacts/gdk-runtime/xgameruntime.dll.threading', 'artifacts/gdk-runtime/xgameruntime.dll.threading'),
@@ -264,9 +277,10 @@ def package(destination, runtime_source, python_source):
     run([sys.executable, ROOT / 'scripts/ios_native_poc.py', 'build', '--output', destination / 'runtime/pearruntime'])
     # Windows 10 Edition (UWP) experiment: the DLLs scripts/uwp_cache.py installs, and the pinned Microsoft root
     # certificate Windows Update downloads are checked with (scripts/launcher_uwp.py)
-    shutil.copytree(ROOT / 'artifacts/uwp-build', destination / 'artifacts/uwp-build')
-    (destination / 'assets/uwp').mkdir(parents=True, exist_ok=True)
-    shutil.copy2(ROOT / 'assets/uwp/microsoft-root-2011.pem', destination / 'assets/uwp/microsoft-root-2011.pem')
+    if not intel:
+        shutil.copytree(ROOT / 'artifacts/uwp-build', destination / 'artifacts/uwp-build')
+        (destination / 'assets/uwp').mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / 'assets/uwp/microsoft-root-2011.pem', destination / 'assets/uwp/microsoft-root-2011.pem')
     # Controller mappings for SDL in every Windows game's Wine session (scripts/launcher_controllers.py)
     (destination / 'assets/controllers').mkdir(parents=True, exist_ok=True)
     shutil.copy2(ROOT / 'assets/controllers/gamecontrollerdb.txt', destination / 'assets/controllers/gamecontrollerdb.txt')
@@ -276,7 +290,7 @@ def package(destination, runtime_source, python_source):
             if source.is_file():
                 shutil.copy2(source, destination / 'licenses' / (project + '-' + name))
 
-    source_engine = runtime_source / 'engines' / ENGINE_VERSION
+    source_engine = runtime_source / 'engines' / (INTEL_ENGINE if intel else ENGINE_VERSION)
     # Keep Wine's built-in Windows module paths below MAX_PATH even when macOS
     # launches the app from a deep App Translocation directory.
     engine = destination / 'runtime/wine'
@@ -287,10 +301,10 @@ def package(destination, runtime_source, python_source):
     graphics = destination / 'runtime/downloads/gptk-4.0-3'
     if DIAGNOSTIC:
         shutil.copytree(source_graphics, graphics, symlinks=True)
-    import launcher_metalsharp
     fex = runtime_source / 'engines' / launcher_metalsharp.DEVELOPMENT_RUNTIME_NAME
-    launcher_metalsharp.require_integration(fex)
-    fex_runtime = destination / 'runtime' / launcher_metalsharp.RUNTIME_NAME
+    if not intel:
+        launcher_metalsharp.require_integration(fex)
+    fex_runtime = None if intel else destination / 'runtime' / launcher_metalsharp.RUNTIME_NAME
 
     framework_source = Path(details['prefix']).resolve().parents[1]
     if framework_source.name != 'Python.framework':
@@ -305,6 +319,11 @@ def package(destination, runtime_source, python_source):
     # Keep the CA store local; OpenSSL's compiled Homebrew path is machine-specific.
     certificates = Path(details['cert'] or '/etc/ssl/cert.pem')
     shutil.copy2(certificates, destination / 'python/cert.pem')
+    if intel:
+        # python.org's framework: its license, which covers the OpenSSL, SQLite and xz it bundles
+        version = details['version']
+        shutil.copy2(framework_source / 'Versions' / version / 'lib' / ('python' + version) / 'LICENSE.txt',
+                     destination / 'licenses/python-org-LICENSE.txt')
     # Preserve available dependency notices from Homebrew's source installations.
     for source in (framework_source.parents[1], Path('/opt/homebrew/opt/openssl@3').resolve(),
                    Path('/opt/homebrew/opt/libffi').resolve(), Path('/opt/homebrew/opt/xz').resolve()):
@@ -317,20 +336,33 @@ def package(destination, runtime_source, python_source):
     if DIAGNOSTIC:
         release.update(build=release['build'] + '.3', diagnosticBuild=True, diagnosticID='freeze3')
         (destination / 'release.json').write_text(json.dumps(release, indent=2) + '\n')
-    python_libraries = package_python_libraries(destination)
+    python_libraries = {} if intel else package_python_libraries(destination)
     relocate_libraries(destination, mappings, release['minimumMacOS'], release['minimumGameMacOS'], python_libraries)
     # Blockintosh Wine is relocatable and signed (Developer ID, with the provisioning profile FEX's entitlement
     # needs). Copy it whole, keep its signatures and the pinned patched-core digest, and leave its bundles out of
     # the ad-hoc re-signing below, which would drop that profile.
-    stage_fex_runtime(fex, fex_runtime)
+    if not intel:
+        stage_fex_runtime(fex, fex_runtime)
     if not DIAGNOSTIC:
         stage_fex_runtime(source_engine, engine)
     validate_links(destination)
     nested_bundles = [path for path in destination.rglob('*')
                       if path.is_dir() and not path.is_symlink() and path.suffix in ('.app', '.framework')
-                      and not path.is_relative_to(fex_runtime) and not path.is_relative_to(engine)]
+                      and not (fex_runtime and path.is_relative_to(fex_runtime)) and not path.is_relative_to(engine)]
     for nested in sorted(nested_bundles, key=lambda path: len(path.parts), reverse=True):
         run(['/usr/bin/codesign', '--force', '--sign', '-', nested], capture_output=True)
+    if intel:
+        # Blockintosh Intel: no Xodus (unified sign-in, scripts/build-intel-app.py) and no game hosts (Game Mode is
+        # Apple silicon's; the game runs on Wine's own loader). The receipt pins the runtime as install-metalsharp.py
+        # installed it.
+        shutil.copy2(source_engine / '.blockintosh-install.json', engine / '.blockintosh-install.json')
+        launcher_metalsharp.require_integration(engine, 'intel')
+        alias = destination / 'artifacts/runtime/engines' / INTEL_ENGINE
+        alias.parent.mkdir(parents=True, exist_ok=True)
+        alias.symlink_to(os.path.relpath(engine, alias.parent), target_is_directory=True)
+        finish(destination, framework, details, release, {'engine': INTEL_ENGINE, 'architecture': 'x86_64',
+                                                          'graphics': 'dxvk-3.1.1-and-vkd3d-proton'})
+        return
     # relocate_libraries ad-hoc signed every Mach-O; restore Xodus's stable Keychain identity.
     from build_signing import sign_keychain_client
     sign_keychain_client(destination / 'upstream/xodus/target/release/xodus-cli')
@@ -348,7 +380,12 @@ def package(destination, runtime_source, python_source):
     for root, architecture in ((engine, 'x86_64'), (fex_runtime, 'arm64')):
         run([sys.executable, ROOT / 'scripts/build-game-host.py', '--engine-root', root, '--architecture', architecture,
              '--dungeons', '--output-root', destination / 'artifacts', '--relative-runtime'])
-    (destination / 'bundle.json').write_text(json.dumps({**release, 'engine': ENGINE_VERSION, 'graphics': 'gptk-4.0-3',
+    finish(destination, framework, details, release, {'engine': ENGINE_VERSION, 'graphics': 'gptk-4.0-3'})
+
+
+def finish(destination, framework, details, release, manifest):
+    """bundle.json, a check of the bundled Python, and the payload inventory."""
+    (destination / 'bundle.json').write_text(json.dumps({**release, **manifest,
         'pythonVersion': details['version'], 'signingStatus': 'ad-hoc; Developer ID and notarization pending',
         'redistributionStatus': 'see THIRD_PARTY_NOTICES.md and docs/beta-release.md'}, indent=2) + '\n')
     interpreter = framework / 'Versions/Current/bin/python3'
@@ -370,6 +407,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('destination', type=Path)
     parser.add_argument('--runtime-source', type=Path, default=ROOT / 'artifacts/runtime')
-    parser.add_argument('--python-source', type=Path, default=ROOT / 'artifacts/launcher-python/bin/python3')
+    parser.add_argument('--python-source', type=Path, help='Default: artifacts/launcher-python/bin/python3, '
+                        'or artifacts/launcher-python-x86_64/bin/python3 with --intel')
+    parser.add_argument('--intel', action='store_true', help="Blockintosh Intel's backend (x86_64, Intel Macs)")
     args = parser.parse_args()
-    package(args.destination, args.runtime_source, args.python_source)
+    python = args.python_source or ROOT / ('artifacts/launcher-python-x86_64/bin/python3' if args.intel
+                                           else 'artifacts/launcher-python/bin/python3')
+    package(args.destination, args.runtime_source, python, args.intel)

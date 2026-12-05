@@ -114,6 +114,8 @@ enum LauncherAsset: String, CaseIterable {
     case dungeons2KeyArt = "dungeons2-key-art.webp"
     case legendsBlock = "legends-block.png"
     case legendsKeyArt = "legends-key-art.webp"
+    /// The Microsoft Store listing's hero art (without a title) for Minecraft: Java & Bedrock Edition for PC (9NXP44L49SHJ)
+    case javaKeyArt = "java-key-art.webp"
     /// The new UI's Editor button: an 8×8 pixel pencil, drawn as a template
     case editorPencil = "editor-pencil.png"
     /// The new UI's notifications button: a 9×9 pixel bell, drawn as a template

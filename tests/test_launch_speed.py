@@ -58,6 +58,9 @@ class TitleTokenTests(unittest.TestCase):
         xbox._deferred.clear()
         self.addCleanup(xbox._prefetched.clear)
         self.addCleanup(xbox._deferred.clear)
+        scope = patch.object(xbox.accounts, 'store_scope', return_value='store-account')
+        scope.start()
+        self.addCleanup(scope.stop)
 
     def launch(self, defer_title=False):
         """prepare_launch for a linked account, with the network and Wine replaced; returns the tokens stored."""
@@ -84,8 +87,8 @@ class TitleTokenTests(unittest.TestCase):
         release = threading.Event()
         calls = []
 
-        def mint(identifier, title='minecraft'):
-            calls.append((identifier, title))
+        def mint(identifier, title='minecraft', store_scope=None):
+            calls.append((identifier, title, store_scope))
             release.wait(5)
             return {'tokens': 'prefetched'}
 
@@ -96,7 +99,7 @@ class TitleTokenTests(unittest.TestCase):
             self.assertIsNotNone(xbox.prefetch_title('default'))
             threading.Timer(0.1, release.set).start()
             stored = self.launch()
-        self.assertEqual(calls, [('account', 'minecraft')])
+        self.assertEqual(calls, [('account', 'minecraft', 'store-account')])
         self.assertEqual(stored, [{'tokens': 'prefetched'}])
         self.assertEqual(xbox._prefetched, {})
 
