@@ -27,7 +27,7 @@ import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 
-from launcher_paths import DATA, ENGINE, ROOT, RUNTIME_ROOT, engine_root
+from launcher_paths import DATA, ENGINE, INTEL, ROOT, RUNTIME_ROOT, engine_root
 import launcher_dungeons_store as store
 
 # steamAppId: each game's own Steam app, for an installation outside a Steam library (a copy) whose Steam client the
@@ -303,6 +303,10 @@ def lane_of(backend):
 def resolve_backend(game, engine, backend, *, announce=False):
     """The renderer for the runtime the player chose, from the profile's selection when the game can use it."""
     import launcher_metalsharp
+    if INTEL:
+        # Blockintosh Intel: its DXVK or VKD3D-Proton (whose Direct3D 11 is staged with it), as the profile selects
+        import launcher_graphics as graphics
+        return backend if backend in graphics.INTEL_BACKENDS else graphics.DEFAULT
     if engine == launcher_metalsharp.ENGINE:
         choices = FEX_BACKENDS[game]
         chosen = backend if backend in choices else choices[0]

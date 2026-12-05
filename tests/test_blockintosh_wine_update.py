@@ -24,7 +24,7 @@ class WineUpdateTests(unittest.TestCase):
     def test_pins_and_runtime_paths_use_one_release_for_both_architectures(self):
         lock = json.loads((runtime.ROOT / 'sources.lock.json').read_text())
         self.assertEqual(paths.ENGINE_VERSION, runtime.RUNTIME_NAME + '-x86_64')
-        for architecture, suffix in (('arm64', ''), ('x86_64', '_x86_64')):
+        for architecture, suffix in (('arm64', ''), ('x86_64', '_x86_64'), ('intel', '_intel')):
             with self.subTest(architecture=architecture):
                 pin = lock['blockintosh_wine_release' + suffix]
                 integration = lock['metalsharp_blockintosh' + suffix]

@@ -1,6 +1,6 @@
 # Runtime selection
 
-Current builds use **Blockintosh Wine 6.0 / MetalSharp Wine 11.0** for both
+Current builds use **Blockintosh Wine 7.0 / MetalSharp Wine 12.0** for both
 Rosetta and FEX (Wine 11.22 on both). Storage/CLI IDs stay `mcsoda-x64`
 and `metalsharp-fex`, so existing profile prefixes and shortcuts retain their
 identity. Wine prefix preparation detects the changed core and updates it
@@ -32,6 +32,24 @@ The DirectX 11 compatibility lane uses the runtime’s matched Mullion libraries
 FEX defaults to VKD3D-Proton 5.3; Mullion remains an alternative. Each runtime
 retains independent renderer preferences and prefixes; switching does not copy
 worlds between them.
+
+## Blockintosh Intel
+
+`Blockintosh Intel.app` (x86_64, macOS 15+) has one runtime, Blockintosh Wine
+Intel 7.0 (`blockintosh-wine-7.0-intel`, Wine 11.20), installed for
+development with `python3 scripts/install-metalsharp.py --arch intel` and
+packaged by `scripts/build-intel-app.py`. A source checkout runs as the Intel
+build on an Intel Mac, or with `BOM_INTEL=1`. Its renderers are:
+
+| Renderer | Direct3D | DLLs | Notes |
+|---|---|---|---|
+| `intel-dxvk` (default) | 9, 10, 11 | Wine's builtin DXVK 3.1.1 | Khronos MoltenVK; any GPU |
+| `intel-vkd3d` (experimental) | 11, 12 | VKD3D-Proton, staged native next to the game | MetalVulkan's MoltenVK (`BLOCKINTOSH_MOLTENVK`); AMD GPUs only |
+
+Apple silicon renderers (GPTK, Mullion, FEX) are reported unavailable there,
+and each build keeps a profile's renderer to its own list. Game Mode hosts,
+Windows 10 Edition and FEX are not part of the Intel app. It updates from its
+own Sparkle feed, `updates/appcast-intel.xml`.
 
 See [optional enhancements](optional-enhancements.md) for client mods and RTX
 presets. The signed archives themselves and real-game compatibility must be
