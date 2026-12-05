@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the UWP prototype's DLLs for Blockintosh Wine 6.0: x86_64 for Rosetta, or ARM64X for FEX (--arch arm64).
+"""Build the UWP prototype's DLLs for Blockintosh Wine 7.0: x86_64 for Rosetta, or ARM64X for FEX (--arch arm64).
 
 Inputs: Blockintosh Wine 6.0's x86_64 Wine source (its git checkout with blockintosh-wine's wine-x86_64.patch applied,
 as artifacts/bw6/src/wine-x86_64-6.0 has it), geoffwoollams/wine-uwp at the pinned commit, and patches/uwp. The
@@ -26,7 +26,7 @@ WINE_UWP = 'https://github.com/geoffwoollams/wine-uwp.git'
 WINE_UWP_COMMIT = '8ffa810850c6620085886e87bead6f1824a8ab09'  # tag 11.22-uwp6
 SOURCE_COMMIT = '9a0e1aefcca0b088a814107d0a055e380e9a65ec'  # MetalSharp Wine 10.5's x86_64 Wine (blockintosh-wine BASES.txt)
 LOCK = json.loads((ROOT / 'sources.lock.json').read_text())
-# FEX's Blockintosh Wine 6.0: the arm64 tree at the runtime's own Wine commit, built by llvm-mingw 20261020.
+# FEX's Blockintosh Wine 7.0: the arm64 tree at the runtime's own Wine commit, built by llvm-mingw 20261020.
 ARM64_SOURCE_COMMIT = LOCK['metalsharp_blockintosh']['wineCommit']
 LLVM_MINGW = Path(os.environ.get('BOM_LLVM_MINGW', '/Volumes/AverySSD/MetalSharp-Wine-Arm64-FEX/toolchain/'
                                  'llvm-mingw-20261020-ucrt-macos-universal'))
@@ -152,10 +152,10 @@ def main():
     parser.add_argument('--arch', choices=('x86_64', 'arm64'), default='x86_64',
                         help='x86_64 for Rosetta (default), or arm64 for FEX (ARM64X DLLs)')
     parser.add_argument('--source', type=Path,
-                        help='Blockintosh Wine 6.0 source checkout with its wine patch applied, uncommitted '
+                        help='Blockintosh Wine source checkout with its wine patch applied, uncommitted '
                              '(default artifacts/bw6/src/wine-x86_64-6.0 or wine-6.0)')
     parser.add_argument('--runtime', type=Path,
-                        help='the installed Blockintosh Wine 6.0 runtime the DLLs must match')
+                        help='the installed Blockintosh Wine runtime the DLLs must match')
     parser.add_argument('--work', type=Path, help='a build folder to reuse (default: a new temporary one)')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/uwp-build')
     parser.add_argument('--jobs', type=int, default=os.cpu_count() or 8)
@@ -164,7 +164,7 @@ def main():
     pe = 'aarch64-windows' if arm64 else 'x86_64-windows'
     expected = ARM64_SOURCE_COMMIT if arm64 else SOURCE_COMMIT
     args.source = args.source or ROOT / ('artifacts/bw6/src/wine-6.0' if arm64 else 'artifacts/bw6/src/wine-x86_64-6.0')
-    args.runtime = args.runtime or ROOT / ('artifacts/runtime/engines/blockintosh-wine-6.0-' + ('arm64' if arm64 else 'x86_64'))
+    args.runtime = args.runtime or ROOT / ('artifacts/runtime/engines/blockintosh-wine-' + LOCK['metalsharp_blockintosh']['blockintoshWine'] + '-' + ('arm64' if arm64 else 'x86_64'))
 
     source = args.source.resolve()
     head = subprocess.run(['git', '-C', source, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
@@ -190,7 +190,7 @@ def main():
         diff = subprocess.run(['git', '-C', source, 'diff', 'HEAD', '--binary'], capture_output=True, check=True).stdout
         subprocess.run(['git', '-C', tree, 'apply'], input=diff, check=True)
         git(tree, 'add', '-A')
-        git(tree, 'commit', '-qm', 'Blockintosh Wine 6.0 (' + ('wine.patch' if arm64 else 'wine-x86_64.patch') + ')')
+        git(tree, 'commit', '-qm', 'Blockintosh Wine ' + LOCK['metalsharp_blockintosh']['blockintoshWine'] + ' (' + ('wine.patch' if arm64 else 'wine-x86_64.patch') + ')')
         if not upstream.is_dir():
             run(['git', 'clone', '-q', WINE_UWP, upstream])
         git(upstream, 'checkout', '-q', WINE_UWP_COMMIT)

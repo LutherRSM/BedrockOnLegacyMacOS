@@ -51,13 +51,13 @@ struct RuntimeSettingsView: View {
     var body: some View {
         LauncherPanel(title: "RUNTIME") {
             HStack(spacing: 8) {
-                runtimeButton("Rosetta", detail: "Blockintosh Wine 6.0", symbol: "cpu", selected: !fex, engine: LauncherModel.engineID)
-                runtimeButton("FEX", detail: "Blockintosh Wine 6.0", symbol: "bolt", selected: fex, engine: LauncherModel.fexEngineID)
+                runtimeButton("Rosetta", detail: "Blockintosh Wine 7.0", symbol: "cpu", selected: !fex, engine: LauncherModel.engineID)
+                runtimeButton("FEX", detail: "Blockintosh Wine 7.0", symbol: "bolt", selected: fex, engine: LauncherModel.fexEngineID)
                     .disabled(uwpSelected && !model.uwpFEXAvailable)
             }
             .padding(.bottom, 6)
             if uwpSelected { LauncherNote(uwpNote) }
-            LauncherDetail(title: "Wine", value: fex ? "Blockintosh Wine 6.0 · Wine 11.22 · FEX" : "Blockintosh Wine 6.0 · Wine 11.22 · Rosetta")
+            LauncherDetail(title: "Wine", value: fex ? "Blockintosh Wine 7.0 · Wine 11.22 · FEX" : "Blockintosh Wine 7.0 · Wine 11.22 · Rosetta")
             LauncherDetail(title: "Graphics", value: graphicsName)
             if fex {
                 if !fexInstalled {
