@@ -446,6 +446,15 @@
     "folder": "Blockintosh-Wine-7.0-x86_64",
     "sha256": "163bdb5033b22b570cf55126b155b0ffd5fb913944b1fee4b1687687e2f924f8"
   },
+  "blockintosh_wine_release_intel": {
+    "version": "7.0",
+    "repository": "aaf2tbz/blockintosh-wine",
+    "tag": "v7.0",
+    "url": "https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0",
+    "asset": "Blockintosh-Wine-7.0-intel.zip",
+    "folder": "Blockintosh-Wine-7.0-intel",
+    "sha256": "3233dcb59aed9ab93c5195faa01d2966c9a160d878685d155f4e137738b4b4eb"
+  },
   "metalsharp_blockintosh_x86_64": {
     "blockintoshWine": "7.0",
     "metalsharpVersion": "12.0",
@@ -467,6 +476,33 @@
       "lib/wine/x86_64-unix/libmetalirconverter.dylib": "a41296b0da21704678511a6e7fdf8aeae1cb732391eaa001e7433cfebee79f8a",
       "share/metalsharp/runtime/d3dmetal-gptk4-beta3/external/D3DMetal.framework/Versions/A/Resources/libmetalirconverter.dylib": "1793762142986252eaefe154f333542e3577155a5c156456322ebf220072f203",
       "share/metalsharp/runtime/d3dmetal-gptk3/external/D3DMetal.framework/Versions/A/Resources/libmetalirconverter.dylib": "3ece96e39a4c1566892908562a61775561a5cd708681c58f2ac442dc0dbe2397"
+    }
+  },
+  "metalsharp_blockintosh_intel": {
+    "blockintoshWine": "7.0",
+    "integration": "blockintosh-wine-7.0",
+    "architecture": "intel",
+    "wineVersion": "11.20",
+    "dxvkVersion": "3.1.1",
+    "moltenvkVersion": "1.4.2",
+    "vkd3dProton": "MetalVulkan f11586d1121b6fad84db1fab2fcc0c1d2b0f5a5f",
+    "release": "https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0",
+    "recordSHA256": "0af8a77e64f7dcefb2e539b108b0e6d76e71fd8efcf26496b3f83c862b48094f",
+    "fileSHA256": {
+      "lib/wine/x86_64-unix/ntdll.so": "ab7cf91905a2afda3f882036a062a9d4a7f9f95d541db8cb011323adb92458bf",
+      "lib/wine/x86_64-unix/winemac.so": "fcc68c7a8c4c03ad74c290887ff276c19d773b4c9c165076552b5510f4abf6db",
+      "lib/wine/x86_64-unix/winevulkan.so": "575fc53e8314959f26c43677184bb0e41b12db3c658adc53d7097b4c3fcd53ad",
+      "lib/wine/x86_64-windows/d3d9.dll": "3fd81622087546b9552d433b314e74b124df6f1008f105c92e99cb1dbdbb27ee",
+      "lib/wine/x86_64-windows/d3d10core.dll": "b1616a8c1bb9147d513756118a9b0b1d9ab240a30a1e531c8053da4bd2832e81",
+      "lib/wine/x86_64-windows/d3d11.dll": "5f2a57c57677a17a6e0c541a57d1bccfacd4baffb76f395b674e1e415656121f",
+      "lib/wine/x86_64-windows/dxgi.dll": "38f2be1a6a634f43bda3f51ffd0edbf33da33e5790d2a4bad7b25f24fe17b3c9",
+      "lib/libMoltenVK.dylib": "00b827d7da5a71258aa19b6bd64c0c2e25b321b85113ac4f612076fd06613d8d",
+      "lib/moltenvk-vkmt/libMoltenVK.dylib": "41ab8dbb304256383517dabec60222ab78422caa9a50259f166c9406a54143e3",
+      "share/blockintosh/vkd3d/x86_64-windows/d3d12.dll": "8bf294f0ad2d1686da410ecf1a3cca1ca16425b104fa8c4aa3fbc3b2b8cd772f",
+      "share/blockintosh/vkd3d/x86_64-windows/d3d12core.dll": "48dc886d5e1cd143d4a332c1084594d0f29f21ba2392c27a40a91207f88afe90",
+      "share/blockintosh/vkd3d/x86_64-windows/dxgi.dll": "35ac694766eec65587893625b227f3d701eaf9554e2f189982b9ca8cef3e1351",
+      "share/blockintosh/vkd3d/x86_64-windows/d3d11.dll": "116d0010198ea396cd52de0f56bd8ea54eaa6dcc6875ae2d087e8c3134872c38",
+      "share/blockintosh/vkd3d/x86_64-windows/d3d10core.dll": "e22a3f20179cfd809406a4db36a5a749b61a840911117152414c0ac80769c992"
     }
   },
   "levilamina_client_downloads": {

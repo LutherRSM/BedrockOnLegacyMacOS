@@ -99,7 +99,7 @@ def main(launch_context):
     fex = args.engine == "gamehub-fex" and args.wine is None
     engine = engine_root(args.engine)
     wine = args.wine.resolve() if args.wine else engine / "bin/wine"
-    graphics = args.graphics or ("builtin" if fex or args.experimental_vkd3d_runtime else "d3dmetal")
+    graphics = args.graphics or ("builtin" if fex or args.experimental_vkd3d_runtime else launcher_graphics.DEFAULT)
     if args.engine == metalsharp.ENGINE:
         if args.graphics not in (None, 'fex-vkd3d', 'fex-mullion'):
             parser.error('MetalSharp FEX requires its matched VKD3D graphics')

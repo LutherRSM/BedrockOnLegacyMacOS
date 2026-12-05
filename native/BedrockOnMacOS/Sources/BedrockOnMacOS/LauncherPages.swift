@@ -293,7 +293,7 @@ struct ActivityPage: View {
                         LauncherDetail(title: "Account", value: model.effectiveAccountName)
                         LauncherDetails(title: "Session details") {
                             LauncherNote("Complete launch output is saved to disk. Open launch logs to share the .log and matching .events.jsonl files when reporting a crash. Clear only clears this view.")
-                            LauncherNote(model.engine == LauncherModel.fexEngineID ? "Blockintosh Wine 7.0 · Wine 11.22 · FEX" : "Blockintosh Wine 7.0 · Wine 11.22 · Rosetta")
+                            LauncherNote(model.runtimeDescription)
                             LauncherNote("Close Minecraft from its game window. Keep Blockintosh open until the RAM disk is released.")
                         }
                     }

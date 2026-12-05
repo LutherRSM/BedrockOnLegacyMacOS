@@ -18,7 +18,7 @@ import zipfile
 
 from launcher_profiles import DATA, SUPPORTED_ENGINES, create_profile, find_profile, profile_inventory, profiles, rename_profile
 from launcher_content import active_content, export_world, import_content, installed_packs, latest_options, remove_pack, safe_name, world_activity, worlds
-from launcher_paths import ARTIFACTS, ENGINE, LEGACY_ENGINE, canonical_engine, default_prefix
+from launcher_paths import ARTIFACTS, ENGINE, INTEL, LEGACY_ENGINE, canonical_engine, default_prefix
 import launcher_mods
 from launcher_versions import game_version
 import launcher_enhancements as enhancements
@@ -291,6 +291,8 @@ def effective_backend(engine, backend, profile=None):
 
 
 def require_runtime(engine, backend):
+    if INTEL and engine != ENGINE:
+        raise RuntimeError('Blockintosh Intel runs Minecraft on Blockintosh Wine Intel. Select it in Settings → Runtime.')
     require_game_macos(effective_backend(engine, backend))
     if engine == metalsharp.ENGINE:
         metalsharp.require_supported()
@@ -743,6 +745,8 @@ def main():
                           'graphics': read_graphics(prefix, identifier=args.profile),
                           'graphicsByEdition': {edition: read_graphics(prefix, edition, args.profile) for edition in PRODUCTS},
                           'graphicsBackend': effective_backend(engine, graphics_backend.read_backend(args.profile), args.profile),
+                          # Blockintosh Intel (x86_64, Intel Macs): Blockintosh Wine Intel's DXVK and VKD3D-Proton only
+                          'intelBuild': INTEL,
                           'launchLogsPath': str(diagnostics.logs_directory(DATA)) if diagnostics.logs_directory(DATA).is_dir() else None,
                           'highDPI': display.enabled(args.profile),
                           'metal3Fallback': graphics_backend.metal3_fallback(args.profile),
@@ -1223,7 +1227,8 @@ def main():
                         if args.triple_buffering:
                             env['BOM_METAL_DRAWABLE_COUNT'] = '3'
                         video.configure_launch(args.profile, env)
-                        fex_metalfx.configure_launch(args.profile, env, selected_backend)
+                        if not INTEL:  # MetalFX, RTX and DLSS are the Apple-silicon renderers' (Blockintosh Intel has none)
+                            fex_metalfx.configure_launch(args.profile, env, selected_backend)
                         gptk_metalfx.configure_launch(args.profile, env, selected_backend)
                         gptk_dlss.configure_launch(args.profile, env, not getattr(args, 'metalfx', False) and
                                                    selected_backend in gptk_metalfx.BACKENDS and
@@ -1237,7 +1242,8 @@ def main():
                                 raise RuntimeError('Runtime preparation did not create the selected profile. See Activity for details.')
                         if args.editor:
                             command.append('--editor')
-                        if not args.no_game_mode and engine in (ENGINE, metalsharp.ENGINE):
+                        # Game Mode, and the game hosts that carry it, are Apple silicon's: Intel Macs run Wine's own loader
+                        if not args.no_game_mode and not INTEL and engine in (ENGINE, metalsharp.ENGINE):
                             command.append('--game-mode')
                         env, online = xbox.prepare_launch(args.profile, prefix, engine, env)
                         # Opt-in (BOM_GAME_EVENTS=record): keep what the game reports to Xbox Live.

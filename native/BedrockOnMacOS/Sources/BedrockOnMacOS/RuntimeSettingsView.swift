@@ -3,10 +3,12 @@ import SwiftUI
 struct RuntimeSettingsView: View {
     @EnvironmentObject private var model: LauncherModel
     private var fex: Bool { model.engine == LauncherModel.fexEngineID }
+    /// Blockintosh Intel: Blockintosh Wine Intel with DXVK (DirectX 11) or VKD3D-Proton (DirectX 12) on MoltenVK
+    private var intel: Bool { model.intelBuild }
     private var vkd3d: Bool { model.graphicsBackend == "fex-vkd3d" }
     // Rosetta's Mullion: the x86_64 runtime's matched Mullion (backend "dxmt", its former DXMT name)
-    private var rosettaMullion: Bool { !fex && model.graphicsBackend == "dxmt" }
-    private var gptk: Bool { !fex && ["d3dmetal", "d3dmetal-gptk3"].contains(model.graphicsBackend) }
+    private var rosettaMullion: Bool { !fex && !intel && model.graphicsBackend == "dxmt" }
+    private var gptk: Bool { !fex && !intel && ["d3dmetal", "d3dmetal-gptk3"].contains(model.graphicsBackend) }
     /* A Windows 10 Edition (UWP) build: it runs on Rosetta with GPTK 4, GPTK 3 or Mullion, and on FEX with Mullion when
      * this Blockintosh has the ARM64X components. Of the renderer settings only MetalFX spatial upscaling, its sharpening
      * and the Metal HUD apply to it (it has no ray tracing, and DLSS needs Minecraft's RTX path); the GDK options don't. */
@@ -27,11 +29,12 @@ struct RuntimeSettingsView: View {
     private let gptkDLSSDetail = "Use Apple’s DLSS-to-MetalFX bridge and report an NVIDIA GPU, so Minecraft offers DLSS. Select DLSS in-game. Runs GPTK on Metal 3. Applies on the next launch."
     private var fexInstalled: Bool { model.graphicsBackends.contains { $0.id == "fex-vkd3d" && $0.available } }
     private var rendererName: String {
+        if intel { return model.graphicsBackend == "intel-vkd3d" ? "VKD3D-Proton" : "DXVK" }
         if fex { return model.graphicsBackend == "fex-mullion" ? "Mullion" : "VKD3D-Proton" }
         return model.graphicsBackend == "dxmt" ? "Mullion" : model.graphicsBackend == "d3dmetal-gptk3" ? "GPTK 3" : "GPTK 4"
     }
     private var graphicsName: String {
-        rendererName + (model.graphicsBackend == "fex-mullion" || model.graphicsBackend == "dxmt" ? " · Experimental" : "")
+        rendererName + (["fex-mullion", "dxmt", "intel-vkd3d"].contains(model.graphicsBackend) ? " · Experimental" : "")
     }
     private var graphicsNote: String {
         switch model.graphicsBackend {
@@ -43,6 +46,10 @@ struct RuntimeSettingsView: View {
             return "VKD3D-Proton is the default graphics pipeline for FEX and offers the best performance."
         case "fex-mullion":
             return "Mullion is an experimental DirectX 12 renderer on Metal. Memory usage can be high; VKD3D-Proton remains the recommended FEX pipeline."
+        case "intel-dxvk":
+            return "DXVK runs Minecraft on DirectX 11 through Vulkan and MoltenVK, on any Intel Mac GPU. It is the default renderer for Intel Macs."
+        case "intel-vkd3d":
+            return "VKD3D-Proton runs Minecraft on DirectX 12 through MetalVulkan's MoltenVK. Experimental; it needs an AMD Radeon GPU (Intel graphics have no DirectX 12 here). Use DXVK if it doesn't start."
         default:
             return "GPTK 4 is the default graphics pipeline for Rosetta and offers the best performance. Requires macOS 27.0 or later."
         }
@@ -51,13 +58,17 @@ struct RuntimeSettingsView: View {
     var body: some View {
         LauncherPanel(title: "RUNTIME") {
             HStack(spacing: 8) {
-                runtimeButton("Rosetta", detail: "Blockintosh Wine 7.0", symbol: "cpu", selected: !fex, engine: LauncherModel.engineID)
-                runtimeButton("FEX", detail: "Blockintosh Wine 7.0", symbol: "bolt", selected: fex, engine: LauncherModel.fexEngineID)
-                    .disabled(uwpSelected && !model.uwpFEXAvailable)
+                if intel {
+                    runtimeButton("Intel", detail: "Blockintosh Wine Intel 7.0", symbol: "cpu", selected: true, engine: LauncherModel.engineID)
+                } else {
+                    runtimeButton("Rosetta", detail: "Blockintosh Wine 7.0", symbol: "cpu", selected: !fex, engine: LauncherModel.engineID)
+                    runtimeButton("FEX", detail: "Blockintosh Wine 7.0", symbol: "bolt", selected: fex, engine: LauncherModel.fexEngineID)
+                        .disabled(uwpSelected && !model.uwpFEXAvailable)
+                }
             }
             .padding(.bottom, 6)
             if uwpSelected { LauncherNote(uwpNote) }
-            LauncherDetail(title: "Wine", value: fex ? "Blockintosh Wine 7.0 · Wine 11.22 · FEX" : "Blockintosh Wine 7.0 · Wine 11.22 · Rosetta")
+            LauncherDetail(title: "Wine", value: model.runtimeDescription)
             LauncherDetail(title: "Graphics", value: graphicsName)
             if fex {
                 if !fexInstalled {
@@ -65,7 +76,12 @@ struct RuntimeSettingsView: View {
                 }
             }
             LauncherDivider()
-            if fex {
+            if intel {
+                HStack(spacing: 8) {
+                    rendererButton("DXVK", identifier: "intel-dxvk")
+                    rendererButton("VKD3D-Proton", identifier: "intel-vkd3d")
+                }
+            } else if fex {
                 HStack(spacing: 8) {
                     rendererButton("VKD3D-Proton", identifier: "fex-vkd3d")
                     rendererButton("Mullion", identifier: "fex-mullion")
@@ -78,10 +94,13 @@ struct RuntimeSettingsView: View {
                 }
             }
             LauncherNote(graphicsNote)
-            if !fex && !model.gptk3Installed { GPTKCompatibilityView() }
+            if intel, let reason = intelUnavailableReason { LauncherNote(reason) }
+            if !fex && !intel && !model.gptk3Installed { GPTKCompatibilityView() }
             LauncherDivider()
             LauncherDetails(title: rendererName + " settings") {
-                if dungeonsSelected {
+                if intel {
+                    LauncherNote("MetalFX upscaling, ray tracing and DLSS are the Apple-silicon renderers'. Set Minecraft's resolution and graphics in its own video settings.")
+                } else if dungeonsSelected {
                     dungeonsRendererSettings
                 } else if uwpSelected {
                     uwpRendererSettings.disabled(fex && !model.uwpFEXAvailable)
@@ -290,6 +309,12 @@ struct RuntimeSettingsView: View {
             }
             LauncherNote("Automatically renders at output resolution ÷ the selected factor, then upscales with MetalFX. No in-game resolution changes needed. Applies on the next launch.")
         }
+    }
+
+    /// Why VKD3D-Proton can't be selected on this Mac, as the backend reports it (no AMD GPU, a damaged runtime)
+    private var intelUnavailableReason: String? {
+        guard let vkd3d = model.graphicsBackends.first(where: { $0.id == "intel-vkd3d" }), !vkd3d.available else { return nil }
+        return "VKD3D-Proton isn't available on this Mac: it needs an AMD Radeon GPU, and Intel graphics have no DirectX 12 through MoltenVK."
     }
 
     private func runtimeButton(_ title: String, detail: String, symbol: String, selected: Bool, engine: String) -> some View {

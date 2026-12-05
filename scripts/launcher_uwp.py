@@ -33,7 +33,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import zlib
 
-from launcher_paths import ARTIFACTS, DATA, PACKAGED, ROOT, engine_root, ENGINE
+from launcher_paths import ARTIFACTS, DATA, INTEL, PACKAGED, ROOT, engine_root, ENGINE
 
 EDITION = 'uwp'
 PACKAGE_NAME = 'Microsoft.MinecraftUWP'
@@ -78,8 +78,9 @@ USER_AGENT = 'Blockintosh'
 
 
 def available():
-    """This build carries the UWP DLLs (assets/compiled-uwp, installed by scripts/uwp_cache.py)."""
-    return rosetta_available() or fex_available()
+    """This build carries the UWP DLLs (assets/compiled-uwp, installed by scripts/uwp_cache.py). Blockintosh Intel
+    doesn't: their renderers are GPTK and Mullion, Apple silicon's."""
+    return not INTEL and (rosetta_available() or fex_available())
 
 
 def rosetta_available():

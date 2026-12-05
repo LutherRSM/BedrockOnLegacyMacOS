@@ -6,11 +6,17 @@ import subprocess
 
 import launcher_profiles as profiles
 import launcher_gptk as gptk3
-from launcher_paths import RUNTIME_ROOT, PACKAGED, ENGINE_VERSION
+from launcher_paths import INTEL, RUNTIME_ROOT, PACKAGED, ENGINE_VERSION
 
 # Retired IDs are accepted only when reading preferences/old shortcuts.
 RETIRED_BACKENDS = ('dxvk', 'd3dmetal-gptk4b3')
-BACKENDS = ('d3dmetal', 'd3dmetal-gptk3', 'dxmt', 'fex-vkd3d', 'fex-mullion')
+APPLE_SILICON_BACKENDS = ('d3dmetal', 'd3dmetal-gptk3', 'dxmt', 'fex-vkd3d', 'fex-mullion')
+# Blockintosh Intel.app's renderers, on Blockintosh Wine Intel (upstream Wine for x86_64 Macs): DXVK, Wine's own
+# Direct3D 9-11 there, on Khronos MoltenVK; and VKD3D-Proton (Direct3D 12) with its DXGI and Direct3D 11, native DLLs
+# next to the game, on MetalVulkan's MoltenVK, which needs macOS 15 and an AMD or Apple GPU (Intel GPUs lack the
+# robustness VKD3D-Proton needs).
+INTEL_BACKENDS = ('intel-dxvk', 'intel-vkd3d')
+BACKENDS = APPLE_SILICON_BACKENDS + INTEL_BACKENDS
 # The Metal language version Mullion converts shaders for on every Mullion launch, Rosetta's and FEX's: 3.2 (macOS 15's).
 # Unset, Mullion takes the newest the Mac has (Metal 4.0 from macOS 26 on); it lowers it further where the system or
 # GPU lacks 3.2. Each launch's mullion.conf (launcher_fex_metalfx) and MULLION_CONFIG carry it.
@@ -24,8 +30,11 @@ MULLION_RENDERER_ENVIRONMENT = {'MULLION_D3D12_METAL4': '0'}
 # its sparse binding on Metal 3's queue), on every VKD3D launch
 VKD3D_BACKENDS = ('fex-vkd3d',)
 VKD3D_RENDERER_ENVIRONMENT = {'METALSHARP_METAL_VERSION': '3'}
-SELECTABLE_BACKENDS = BACKENDS
-DEFAULT = 'd3dmetal'
+SELECTABLE_BACKENDS = INTEL_BACKENDS if INTEL else APPLE_SILICON_BACKENDS
+DEFAULT = 'intel-dxvk' if INTEL else 'd3dmetal'
+INTEL_VKD3D_DLLS = ('d3d12.dll', 'd3d12core.dll', 'dxgi.dll', 'd3d11.dll', 'd3d10core.dll')
+# PCI vendor IDs of the Mac's GPUs
+AMD_VENDOR, INTEL_VENDOR = 0x1002, 0x8086
 
 
 def bundled_gptk(stable=False):
@@ -37,6 +46,8 @@ def bundled_gptk(stable=False):
 
 
 def default_backend():
+    if INTEL:
+        return DEFAULT
     if platform.system() != 'Darwin':
         return DEFAULT
     major = platform.mac_ver()[0].split('.')[0]
@@ -78,9 +89,78 @@ def save_metal3_fallback(identifier, enabled):
     save_settings(identifier, {'metal3Fallback': enabled})
 
 
+def gpu_vendors():
+    """The PCI vendor IDs of the Mac's display controllers (none on Apple silicon, whose GPU is not on PCI)."""
+    import plistlib
+    try:
+        result = subprocess.run(['/usr/sbin/ioreg', '-a', '-r', '-d', '1', '-c', 'IOPCIDevice'],
+                                capture_output=True, timeout=10)
+        devices = plistlib.loads(result.stdout) if result.returncode == 0 and result.stdout else []
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, ValueError):
+        return set()
+    vendors = set()
+    for device in devices if isinstance(devices, list) else []:
+        code, vendor = device.get('class-code'), device.get('vendor-id')
+        # class 0x03: display controller (the class code is little-endian: programming interface, subclass, class)
+        if isinstance(code, bytes) and len(code) >= 3 and code[2] == 0x03 and isinstance(vendor, bytes) and len(vendor) >= 2:
+            vendors.add(int.from_bytes(vendor[:2], 'little'))
+    return vendors
+
+
+def intel_runtime_plan(backend, root=None, *, d3d11_only=False, metal4=False, dxr=None):
+    """Blockintosh Wine Intel's renderers (Blockintosh Intel.app)."""
+    if metal4 or dxr:
+        raise ValueError('Blockintosh Intel renders through MoltenVK, without GPTK\'s Metal 4 or ray tracing options.')
+    engine = Path(root or RUNTIME_ROOT) / ('wine' if PACKAGED else 'engines/' + ENGINE_VERSION)
+    environment = {'DXVK_LOG_LEVEL': 'warn', 'WINEDEBUG': '-all',
+                   'MVK_CONFIG_ENABLE_EXPERIMENTAL_RAY_TRACING': '0'}
+    missing = [] if INTEL else ['Blockintosh Intel (for Intel Macs)']
+    if backend == 'intel-dxvk':
+        # DXVK is Wine's Direct3D 9, 10 and 11 in this runtime; Bedrock falls back to Direct3D 11 without Direct3D 12
+        # (Wine's own vkd3d, which MoltenVK can't run)
+        required = [engine / 'lib/wine/x86_64-windows' / name for name in ('d3d9.dll', 'd3d10core.dll', 'd3d11.dll', 'dxgi.dll')]
+        required += [engine / 'lib/libMoltenVK.dylib']
+        missing += [str(path) for path in required if not path.is_file()]
+        return {'id': backend, 'available': not missing, 'experimental': False,
+                'description': 'Intel · DXVK · MoltenVK · DirectX 11',
+                'components': [], 'environment': environment,
+                'overrides': ['d3d9,d3d10core,d3d11,dxgi=b', 'd3d12,d3d12core=d'], 'native': {}, 'missing': missing}
+    if d3d11_only:
+        raise ValueError('VKD3D-Proton is a Direct3D 12 renderer.')
+    lane = engine / 'share/blockintosh/vkd3d/x86_64-windows'
+    moltenvk = engine / 'lib/moltenvk-vkmt/libMoltenVK.dylib'
+    native = {name: lane / name for name in INTEL_VKD3D_DLLS}
+    missing += [str(path) for path in (*native.values(), moltenvk) if not path.is_file()]
+    vendors = gpu_vendors()
+    if INTEL and vendors and AMD_VENDOR not in vendors:
+        missing.append('an AMD Radeon GPU (Intel GPUs have no Direct3D 12 through MoltenVK)')
+    return {'id': backend, 'available': not missing, 'experimental': True,
+            'description': 'Intel · VKD3D-Proton · MoltenVK · DirectX 12',
+            'components': [],
+            # Wine loads MetalVulkan's MoltenVK in place of the runtime's own (Blockintosh Wine Intel's
+            # BLOCKINTOSH_MOLTENVK, which reaches Wine where macOS drops DYLD_ variables)
+            'environment': {**environment, 'BLOCKINTOSH_MOLTENVK': str(moltenvk),
+                            # as FEX's VKD3D lane: Metal's completion handlers can starve behind GCD compile workers
+                            'MVK_CONFIG_DEFERRED_PIPELINES': '0', 'MVK_CONFIG_PARALLEL_STAGE_COMPILE': '0',
+                            'VKD3D_CONFIG': 'force_raw_va_cbv', 'VKD3D_DEBUG': 'warn'},
+            'overrides': ['d3d12,d3d12core,dxgi,d3d11,d3d10core=n'],
+            'native': {name: str(path) for name, path in native.items()}, 'missing': missing}
+
+
 def runtime_plan(backend, root=None, *, d3d11_only=False, metal4=False, metal3_fallback=None, dxr=None):
     """Select a matched graphics stack without changing player prefixes."""
     require_supported(backend)
+    if backend in INTEL_BACKENDS:
+        return intel_runtime_plan(backend, root, d3d11_only=d3d11_only, metal4=metal4, dxr=dxr)
+    if INTEL:
+        plan = runtime_plan_apple_silicon(backend, root, d3d11_only=d3d11_only, metal4=metal4,
+                                          metal3_fallback=metal3_fallback, dxr=dxr)
+        return {**plan, 'available': False, 'missing': ['Apple silicon (this is Blockintosh Intel)', *plan['missing']]}
+    return runtime_plan_apple_silicon(backend, root, d3d11_only=d3d11_only, metal4=metal4,
+                                      metal3_fallback=metal3_fallback, dxr=dxr)
+
+
+def runtime_plan_apple_silicon(backend, root=None, *, d3d11_only=False, metal4=False, metal3_fallback=None, dxr=None):
     if backend == 'fex-mullion':
         import launcher_metalsharp as metalsharp
         engine = metalsharp.installed_root()
@@ -241,7 +321,7 @@ def apply_environment(backend, env, root=None, *, d3d11_only=False, metal4=False
                 'BOM_VKD3D_ALLOW_NO_TRANSFORM_FEEDBACK', 'BOM_EXPERIMENTAL_VKD3D_RUNTIME',
                 'BOM_METAL_COMPATIBILITY_LIBRARY', 'BOM_EXPERIMENTAL_GPTK2_RUNTIME', 'BOM_METALFX_TRACE', 'BOM_METALFX_PRIVATE_OUTPUT',
                 'D3DM_MTL4', 'D3DM_ENABLE_METALFX', 'D3DM_SUPPORT_DXR', 'D3DM_VENDOR_ID', 'D3DM_DEVICE_ID',
-                'BOM_PROBE_METALFX', 'BOM_PROBE_NVIDIA_IDENTITY'):
+                'BOM_PROBE_METALFX', 'BOM_PROBE_NVIDIA_IDENTITY', 'BLOCKINTOSH_MOLTENVK'):
         env.pop(key, None)
     env.update(plan['environment'])
     env['WINEDLLPATH'] = ':'.join(plan['components'])
@@ -313,6 +393,9 @@ def read_settings(identifier):
 
 def read_backend(identifier):
     backend = canonical_backend(read_settings(identifier).get('graphicsBackend', default_backend()))
+    # Blockintosh Intel and the Apple-silicon app share player data: each keeps to its own renderers
+    if (backend in INTEL_BACKENDS) != INTEL:
+        return default_backend()
     # Early FEX builds shared this key with Rosetta. Read those profiles
     # without letting the legacy choice override fexGraphicsBackend.
     if backend in ('fex-vkd3d', 'fex-mullion'):
@@ -324,7 +407,7 @@ def read_backend(identifier):
 
 def require_supported(backend):
     if backend not in BACKENDS:
-        raise RuntimeError('Unknown graphics backend. Select D3DMetal in Settings.')
+        raise RuntimeError('Unknown graphics backend. Select a renderer in Settings.')
     return backend
 
 
@@ -336,6 +419,8 @@ def save_settings(identifier, changes):
 
 def save_backend(identifier, backend):
     require_supported(backend)
+    if (backend in INTEL_BACKENDS) != INTEL:
+        raise RuntimeError('Select a renderer this Blockintosh build has.')
     key = 'fexGraphicsBackend' if backend.startswith('fex-') else 'graphicsBackend'
     settings = read_settings(identifier)
     changes = {key: backend}

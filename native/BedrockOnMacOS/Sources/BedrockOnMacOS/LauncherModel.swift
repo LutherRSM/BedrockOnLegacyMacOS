@@ -118,6 +118,8 @@ struct BackendStatus: Codable {
     let graphicsBackend: String
     let graphicsBackends: [GraphicsBackend]
     let highDPI: Bool?
+    /// Blockintosh Intel (x86_64, for Intel Macs): Blockintosh Wine Intel with DXVK and VKD3D-Proton, no FEX
+    var intelBuild: Bool? = nil
     var metal3Fallback: Bool? = nil
     var fexMetalFXScale: String? = nil
     var fexRayTracing: Bool? = nil
@@ -338,8 +340,23 @@ final class LauncherModel: ObservableObject {
         (engine == Self.engineID && graphicsBackend == "dxmt" && mullionMetalFXScale != "off") ||
         (engine == Self.engineID && ["d3dmetal", "d3dmetal-gptk3"].contains(graphicsBackend) && gptkMetalFXScale != "off")
     }
-    @Published private(set) var graphicsBackend = "d3dmetal"
+    @Published private(set) var graphicsBackend = LauncherModel.compiledForIntel ? "intel-dxvk" : "d3dmetal"
     @Published private(set) var graphicsBackends: [GraphicsBackend] = []
+    /// Blockintosh Intel.app is this code built for x86_64; its backend says so too (status intelBuild), which also
+    /// covers a source checkout testing the Intel lanes (BOM_INTEL=1).
+    static let compiledForIntel: Bool = {
+        #if arch(x86_64)
+        return true
+        #else
+        return false
+        #endif
+    }()
+    @Published private(set) var intelBuild = LauncherModel.compiledForIntel
+    /// The runtime the selected lane runs Minecraft on, as Settings and the session details show it
+    var runtimeDescription: String {
+        if intelBuild { return "Blockintosh Wine Intel 7.0 · Wine 11.20 · x86_64" }
+        return engine == Self.fexEngineID ? "Blockintosh Wine 7.0 · Wine 11.22 · FEX" : "Blockintosh Wine 7.0 · Wine 11.22 · Rosetta"
+    }
     /// Located Minecraft Dungeons installations, by game ID (dungeons, dungeons2; GameSlots.swift)
     @Published var dungeonsInstalls: [String: DungeonsInstall] = [:]
     /// Whether dungeons-status has answered once, so a Dungeons page doesn't offer DOWNLOAD before it knows
@@ -464,8 +481,10 @@ final class LauncherModel: ObservableObject {
         onboardingPresented = !preview && direct == nil && !UserDefaults.standard.bool(forKey: "onboardingCompleted.v1")
         selectedProfileID = direct?["profile"] as? String ?? UserDefaults.standard.string(forKey: "profile") ?? "default"
         let requestedEngine = Self.canonicalEngine(direct?["engine"] as? String ?? UserDefaults.standard.string(forKey: "engine") ?? Self.engineID)
-        // Retain either supported runtime while recovering stale legacy preferences.
-        engine = direct == nil && ![Self.engineID, Self.fexEngineID].contains(requestedEngine) ? Self.engineID : requestedEngine
+        // Retain either supported runtime while recovering stale legacy preferences. Intel Macs have no FEX:
+        // Blockintosh Intel runs the x86_64 engine alone.
+        engine = (direct == nil && ![Self.engineID, Self.fexEngineID].contains(requestedEngine)) ||
+            (Self.compiledForIntel && requestedEngine == Self.fexEngineID) ? Self.engineID : requestedEngine
         metalHUD = direct?["metalHUD"] as? Bool ?? UserDefaults.standard.object(forKey: "metalHUD") as? Bool ?? true
         verboseLogging = UserDefaults.standard.bool(forKey: "verboseLogging")
         latencyTrace = UserDefaults.standard.bool(forKey: "latencyTrace")
@@ -653,6 +672,11 @@ final class LauncherModel: ObservableObject {
             treatmentCacheBackupsPath = result.treatmentCacheBackupsPath
             graphicsBackend = result.graphicsBackend
             graphicsBackends = result.graphicsBackends
+            intelBuild = result.intelBuild ?? Self.compiledForIntel
+            if intelBuild && engine == Self.fexEngineID {
+                engine = Self.engineID
+                Task { await refresh() }
+            }
             runtimeCompatibilityRetry = result.runtimeCompatibilityRetry
             xboxPresence = result.xboxPresence
             xboxAchievements = result.xboxAchievements ?? false
@@ -1192,7 +1216,7 @@ final class LauncherModel: ObservableObject {
         guard canOperate, selectedProfile != nil, !selectedPath.isEmpty else { return }
         let profile = selectedProfileID, game = selectedPath, runtime = engine
         let metalFX = MetalFXLaunchOptions.current
-        let backend = runtime == Self.fexEngineID ? graphicsBackend : metalFX.gptk3
+        let backend = runtime == Self.fexEngineID || intelBuild ? graphicsBackend : metalFX.gptk3
             ? "d3dmetal-gptk3" : (directConfiguration?["graphicsBackend"] as? String ?? graphicsBackend)
         busy = true; status = "Checking Microsoft Store sign-in…"
         Task {
@@ -1351,7 +1375,8 @@ final class LauncherModel: ObservableObject {
     }
     func switchRuntime(_ requested: String) {
         let identifier = Self.canonicalEngine(requested)
-        guard canOperate, [Self.engineID, Self.fexEngineID].contains(identifier), engine != identifier else { return }
+        guard canOperate, [Self.engineID, Self.fexEngineID].contains(identifier), engine != identifier,
+              !(intelBuild && identifier == Self.fexEngineID) else { return }
         engine = identifier
         if identifier == Self.fexEngineID { graphicsBackend = "fex-vkd3d" }
         gameSession = nil; richGameActivity = nil; remoteGameStarted = nil; richActivityUpdated = .distantPast; localWorldEnded = .distantPast
