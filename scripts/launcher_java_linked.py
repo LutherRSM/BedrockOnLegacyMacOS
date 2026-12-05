@@ -1,6 +1,6 @@
 """Java Edition instances from other launchers, played in place.
 
-Blockintosh finds the instances of Prism Launcher (and PolyMC and MultiMC, which share its format), the Modrinth App,
+Blockintosh finds the instances of Prism Launcher (and Freesm Launcher, PolyMC and MultiMC, which share its format), the Modrinth App,
 the CurseForge app and the Minecraft Launcher, and a folder the player picks with Find Installation. Each becomes a
 linked installation: Blockintosh keeps only its settings (DATA/java/instances/<id>/instance.json, with
 linked.path) and plays the game in the other launcher's game folder, so its worlds, mods, resource packs, shader
@@ -25,8 +25,8 @@ SUPPORT = HOME / 'Library' / 'Application Support'
 HIDDEN = meta.JAVA / 'linked-hidden.json'
 LIMIT = 4 * 1024 * 1024
 # Prism's format: (launcher name, data folder, settings file)
-MULTIMC = (('Prism Launcher', 'PrismLauncher', 'prismlauncher.cfg'), ('PolyMC', 'PolyMC', 'polymc.cfg'),
-           ('MultiMC', 'MultiMC', 'multimc.cfg'))
+MULTIMC = (('Prism Launcher', 'PrismLauncher', 'prismlauncher.cfg'), ('Freesm Launcher', 'FreesmLauncher', 'freesmlauncher.cfg'),
+           ('PolyMC', 'PolyMC', 'polymc.cfg'), ('MultiMC', 'MultiMC', 'multimc.cfg'))
 COMPONENTS = {'net.fabricmc.fabric-loader': 'fabric', 'org.quiltmc.quilt-loader': 'quilt',
               'net.minecraftforge': 'forge', 'net.neoforged': 'neoforge'}
 VERSION = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._+ -]{0,63}$')
@@ -89,12 +89,24 @@ def multimc_instance(folder, source='Prism Launcher'):
     return _found(source, settings.get('name') or folder.name, game_directory, game, loader, loader_version, folder, memory)
 
 
+def _multimc_instances(data, settings_name):
+    """A Prism-format launcher's instances folder: its InstanceDir setting, else <data>/instances."""
+    root = SUPPORT / data
+    instances = Path(os.path.expanduser(_ini(root / settings_name).get('instancedir') or 'instances'))
+    return (instances if instances.is_absolute() else root / instances).resolve()
+
+
+def _multimc_source(folder):
+    """Which Prism-format launcher an instance folder belongs to (Prism Launcher when none claims it)."""
+    for source, data, settings_name in MULTIMC:
+        if _multimc_instances(data, settings_name) == folder.parent or data in folder.parts:
+            return source
+    return 'Prism Launcher'
+
+
 def _multimc_all():
     for source, data, settings_name in MULTIMC:
-        root = SUPPORT / data
-        settings = _ini(root / settings_name)
-        instances = Path(os.path.expanduser(settings.get('instancedir') or 'instances'))
-        instances = instances if instances.is_absolute() else root / instances
+        instances = _multimc_instances(data, settings_name)
         if instances.is_dir():
             for folder in sorted(instances.iterdir()):
                 if folder.is_dir() and not folder.name.startswith(('.', '_')):
@@ -244,7 +256,7 @@ def detect(path):
     if folder.name in ('minecraft', '.minecraft') and (folder.parent / 'mmc-pack.json').is_file():
         folder = folder.parent
     if (folder / 'mmc-pack.json').is_file():
-        return multimc_instance(folder, next((s for s, d, _ in MULTIMC if d in folder.parts), 'Prism Launcher'))
+        return multimc_instance(folder, _multimc_source(folder))
     if (folder / 'minecraftinstance.json').is_file():
         return curseforge_instance(folder)
     if folder.parent.name == 'profiles' and ((folder / 'profile.json').is_file() or (folder.parent.parent / 'app.db').is_file()):
