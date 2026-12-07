@@ -280,6 +280,17 @@ artifacts/launcher-python/bin/python3 -B scripts/check-profile-lifecycle.py
 The project's earlier README, with the original investigation notes, is kept
 as [docs/development-history.md](docs/development-history.md).
 
+## AI disclosure
+
+AI tools are used in developing Blockintosh, mainly Codex Astra, Claude
+Fable and Claude Opus. The codebase is a mixture of human-written and
+AI-written code, and every change is tested before it is merged or shipped.
+
+Blockintosh collects no analytics. Microsoft sign-in happens on Microsoft's
+own page, and the token the app receives is kept on your Mac and is not
+shared. See [issue #27](https://github.com/multision/BedrockOnMacOS/issues/27)
+for the fuller answer.
+
 ## Contributing
 
 Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and
