@@ -1,0 +1,45 @@
+name: Monterey Intel runtime audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [monterey-12-intel-compat]
+    paths:
+      - "scripts/audit-intel-runtime.py"
+      - ".github/workflows/monterey-intel-audit.yml"
+      - "sources.lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    name: Inspect pinned Intel Wine binaries
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download pinned Intel runtime
+        env:
+          RUNTIME_URL: https://github.com/aaf2tbz/blockintosh-wine/releases/download/v7.0/Blockintosh-Wine-7.0-intel.zip
+        run: |
+          curl --fail --location --retry 3 "$RUNTIME_URL" -o "$RUNNER_TEMP/wine-intel.zip"
+          expected="$(python3 -c 'import json; print(json.load(open("sources.lock.json"))["blockintosh_wine_release_intel"]["sha256"])')"
+          actual="$(shasum -a 256 "$RUNNER_TEMP/wine-intel.zip" | awk '{print $1}')"
+          test "$actual" = "$expected" || { echo "Pinned runtime checksum mismatch"; exit 1; }
+          ditto -x -k "$RUNNER_TEMP/wine-intel.zip" "$RUNNER_TEMP/runtime"
+
+      - name: Audit all native runtime binaries
+        run: |
+          app="$(find "$RUNNER_TEMP/runtime" -type d -name 'Blockintosh Wine Intel.app' -print -quit)"
+          test -n "$app" || { echo "Intel Wine app not found in archive"; exit 1; }
+          python3 scripts/audit-intel-runtime.py "$app" --minimum 12.0 --architecture x86_64 | tee "$RUNNER_TEMP/monterey-runtime-audit.txt"
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: monterey-intel-runtime-audit
+          path: \${{ runner.temp }}/monterey-runtime-audit.txt
+          if-no-files-found: ignore
