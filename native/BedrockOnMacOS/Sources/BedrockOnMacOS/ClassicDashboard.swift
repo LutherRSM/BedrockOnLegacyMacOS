@@ -50,7 +50,7 @@ struct ClassicDashboard: View {
                         }.frame(maxWidth: .infinity)
                     }.padding(.top, 20).launcherEntrance(delay: 0.12)
                 }.padding(.horizontal, 40).padding(.bottom, 24)
-            }.scrollIndicators(.hidden)
+            }
         }
     }
 
@@ -283,7 +283,7 @@ struct XboxFriendsPanel: View {
                                     .help(friend.isOnline && friend.bedrock ? "Join from Minecraft’s Friends tab. Joining from Blockintosh is not available with this runtime." : friend.presence)
                             }
                         }.padding(.vertical, 2)
-                    }.scrollIndicators(.never)
+                    }
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 } else {
                     VStack(spacing: 8) {
@@ -316,7 +316,7 @@ struct XboxFriendsPanel: View {
         }.task(id: model.selectedProfileID + ":" + (model.effectiveAccountID ?? "offline")) {
             while !Task.isCancelled {
                 if scenePhase == .active { await model.refreshFriends() }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                do { try await Task.sleep(nanoseconds: UInt64((30) * 1_000_000_000)) } catch { return }
             }
         }.onChange(of: scenePhase) {
             if scenePhase == .active { Task { await model.refreshFriends(force: true) } }
