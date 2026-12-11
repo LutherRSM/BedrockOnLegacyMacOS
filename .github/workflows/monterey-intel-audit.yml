@@ -41,5 +41,5 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: monterey-intel-runtime-audit
-          path: \${{ runner.temp }}/monterey-runtime-audit.txt
+          path: monterey-runtime-audit.txt
           if-no-files-found: ignore
