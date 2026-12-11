@@ -574,7 +574,7 @@ struct JavaPlayPage: View {
                 }
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(LauncherTheme.muted)
             }.contentShape(Rectangle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        }.menuStyle(.borderlessButton).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Installation: " + (java.selectedInstance?.name ?? "none"))
     }
 
