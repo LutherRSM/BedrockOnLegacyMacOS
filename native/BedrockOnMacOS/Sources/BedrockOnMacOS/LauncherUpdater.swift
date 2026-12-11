@@ -67,7 +67,7 @@ final class LauncherUpdater: NSObject, ObservableObject, SPUUserDriver {
             // Wait for the native modal state too, rather than guessing an
             // animation duration or sending another quit on the same run loop.
             while NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) {
-                do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+                do { try await Task.sleep(nanoseconds: UInt64((25) * 1_000_000)) } catch { return }
                 guard !Task.isCancelled else { return }
             }
             guard !Task.isCancelled, let self else { return }
