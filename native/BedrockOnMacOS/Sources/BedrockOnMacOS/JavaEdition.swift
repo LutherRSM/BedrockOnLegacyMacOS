@@ -405,7 +405,7 @@ final class JavaEditionModel: ObservableObject {
             // the status poll below shows the game running once Java has started it
             let poll = Task { @MainActor in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(nanoseconds: UInt64((2) * 1_000_000_000))
                     await refresh()
                     if running { operation = "Playing"; progress = nil }
                 }
