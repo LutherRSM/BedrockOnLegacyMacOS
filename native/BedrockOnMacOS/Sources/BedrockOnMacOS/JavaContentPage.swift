@@ -110,6 +110,12 @@ struct JavaContentPage: View {
         return nil
     }
 
+    private var contentReloadKey: String {
+        var parts = [instance?.id ?? "", currentKind, instance?.loader ?? ""]
+        parts.append(contentsOf: instance?.addons ?? [])
+        return parts.joined(separator: "|")
+    }
+
     var body: some View {
         LauncherPageShell(title: kind == "shader" ? "Shader Packs" : kind == "resourcepack" ? "Resource Packs" : "Mods",
                           subtitle: instance.map { $0.name + " · Minecraft " + $0.subtitle } ?? "Create an installation first") {
@@ -136,7 +142,7 @@ struct JavaContentPage: View {
                 }
             }
         }
-        .task(id: (instance?.id ?? "") + currentKind + (instance?.loader ?? "") + (instance?.addons ?? []).joined()) {
+        .task(id: contentReloadKey) {
             java.attach(model)
             if java.status == nil { await java.refresh() }
             offset = 0
