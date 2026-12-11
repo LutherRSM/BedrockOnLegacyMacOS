@@ -50,7 +50,7 @@ struct ClassicDashboard: View {
                         }.frame(maxWidth: .infinity)
                     }.padding(.top, 20).launcherEntrance(delay: 0.12)
                 }.padding(.horizontal, 40).padding(.bottom, 24)
-            }.scrollIndicators(.hidden)
+            }
         }
     }
 
@@ -269,6 +269,8 @@ struct XboxFriendsPanel: View {
                     ScrollView {
                         LazyVStack(spacing: 6) {
                             ForEach(visible) { friend in
+                                let statusColor: Color = !friend.isOnline ? LauncherTheme.muted.opacity(0.5) : (friend.away ? LauncherTheme.sand : LauncherTheme.mint)
+                                let statusText = !friend.isOnline ? ". Offline" : (friend.away ? ". Away" : ". Online")
                                 HStack(spacing: 10) {
                                     FriendPortrait(name: friend.name, imageURL: friend.avatarURL)
                                     VStack(alignment: .leading, spacing: 3) {
@@ -276,14 +278,14 @@ struct XboxFriendsPanel: View {
                                         Text(friend.presence).font(.system(size: 8)).foregroundStyle(LauncherTheme.muted).lineLimit(1)
                                     }
                                     Spacer(minLength: 0)
-                                    Circle().fill(!friend.isOnline ? LauncherTheme.muted.opacity(0.5) : friend.away ? LauncherTheme.sand : LauncherTheme.mint).frame(width: 5, height: 5)
+                                    Circle().fill(statusColor).frame(width: 5, height: 5)
                                 }.padding(.vertical, 7)
                                     .accessibilityElement(children: .combine)
-                                    .accessibilityLabel(friend.name + ". " + friend.presence + (!friend.isOnline ? ". Offline" : friend.away ? ". Away" : ". Online"))
+                                    .accessibilityLabel(friend.name + ". " + friend.presence + statusText)
                                     .help(friend.isOnline && friend.bedrock ? "Join from Minecraft’s Friends tab. Joining from Blockintosh is not available with this runtime." : friend.presence)
                             }
                         }.padding(.vertical, 2)
-                    }.scrollIndicators(.never)
+                    }
                         .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
                 } else {
                     VStack(spacing: 8) {
@@ -316,7 +318,7 @@ struct XboxFriendsPanel: View {
         }.task(id: model.selectedProfileID + ":" + (model.effectiveAccountID ?? "offline")) {
             while !Task.isCancelled {
                 if scenePhase == .active { await model.refreshFriends() }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                do { try await Task.sleep(nanoseconds: UInt64((30) * 1_000_000_000)) } catch { return }
             }
         }.onChange(of: scenePhase) {
             if scenePhase == .active { Task { await model.refreshFriends(force: true) } }

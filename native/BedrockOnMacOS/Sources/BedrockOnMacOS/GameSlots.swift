@@ -532,7 +532,7 @@ struct ClassicGamePage: View {
                 }
                 .padding(.horizontal, 40).padding(.bottom, 24)
                 .frame(minHeight: geometry.size.height, alignment: .top)
-            }.scrollIndicators(.hidden)
+            }
         }
         // a soft band across the top, so the hero reads over any key art (Dungeons II carries its logo up there)
         .background {
@@ -668,7 +668,7 @@ struct ClassicGamePage: View {
                                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                         }
                     }.padding(.trailing, 6)
-                    }.scrollIndicators(.automatic).frame(maxHeight: .infinity, alignment: .top)
+                    }.frame(maxHeight: .infinity, alignment: .top)
                 }
             } else if !statsLoaded {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -698,7 +698,7 @@ struct ClassicGamePage: View {
                              : "From your Xbox account, across the devices it played on.")
                             .font(.system(size: 8)).foregroundStyle(LauncherTheme.muted).fixedSize(horizontal: false, vertical: true)
                     }.padding(.trailing, 6)
-                }.scrollIndicators(.automatic).frame(maxHeight: .infinity, alignment: .top)
+                }.frame(maxHeight: .infinity, alignment: .top)
             } else if !statsLoaded {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

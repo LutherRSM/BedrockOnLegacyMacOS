@@ -199,7 +199,10 @@ struct LauncherIconButtonStyle: ButtonStyle {
 /// The pointing hand over something clickable while it is enabled, so buttons and tabs read as clickable.
 private struct LauncherPointer: ViewModifier {
     @Environment(\.isEnabled) private var enabled
-    func body(content: Content) -> some View { content.pointerStyle(enabled ? .link : nil) }
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) { content.pointerStyle(enabled ? .link : nil) }
+        else { content }
+    }
 }
 
 extension View {
@@ -478,7 +481,7 @@ struct LauncherPageShell<Actions: View, Content: View>: View {
                     }.padding(.top, LauncherLook.radius(30, 24)).launcherEntrance(delay: 0)
                     content.padding(.top, LauncherLook.classic ? (artwork == nil ? 38 : 24) : 22).launcherEntrance(delay: 0.07)
                 }.padding(.horizontal, LauncherLook.radius(40, 32)).padding(.bottom, 24)
-            }.scrollIndicators(.hidden)
+            }
             .onChange(of: scrollResetID) {
                 withAnimation(LauncherMotion.animation(reduceMotion: reduceMotion)) {
                     scroll.scrollTo("page-top", anchor: .top)
@@ -661,29 +664,10 @@ struct LauncherColumns<Main: View, Aside: View>: View {
     @ViewBuilder var main: Main
     @ViewBuilder var aside: Aside
     var body: some View {
-        LauncherColumnsLayout {
-            main
-            aside
+        HStack(alignment: .top, spacing: 20) {
+            main.frame(maxWidth: .infinity, alignment: .topLeading)
+            aside.frame(width: 280, alignment: .topLeading)
         }
-    }
-}
-
-private struct LauncherColumnsLayout: Layout {
-    private func widths(_ proposal: ProposedViewSize) -> (CGFloat, CGFloat) {
-        let total = proposal.width ?? 1000
-        let aside = min(330, max(220, (total - 20) * 0.35))
-        return (max(0, total - aside - 20), aside)
-    }
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let (main, aside) = widths(proposal)
-        let mainSize = subviews[0].sizeThatFits(ProposedViewSize(width: main, height: nil))
-        let asideSize = subviews[1].sizeThatFits(ProposedViewSize(width: aside, height: nil))
-        return CGSize(width: main + aside + 20, height: max(mainSize.height, asideSize.height))
-    }
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let (main, aside) = widths(ProposedViewSize(width: bounds.width, height: nil))
-        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: main, height: nil))
-        subviews[1].place(at: CGPoint(x: bounds.minX + main + 20, y: bounds.minY), proposal: ProposedViewSize(width: aside, height: nil))
     }
 }
 

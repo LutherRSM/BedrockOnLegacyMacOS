@@ -405,7 +405,7 @@ final class JavaEditionModel: ObservableObject {
             // the status poll below shows the game running once Java has started it
             let poll = Task { @MainActor in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await Task.sleep(nanoseconds: UInt64((2) * 1_000_000_000))
                     await refresh()
                     if running { operation = "Playing"; progress = nil }
                 }
@@ -574,7 +574,7 @@ struct JavaPlayPage: View {
                 }
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(LauncherTheme.muted)
             }.contentShape(Rectangle())
-        }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        }.menuStyle(.borderlessButton).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Installation: " + (java.selectedInstance?.name ?? "none"))
     }
 
@@ -769,8 +769,8 @@ struct JavaInstanceSheet: View {
                 TextField("Name", text: $name)
                 Picker("Version", selection: $game) {
                     ForEach(java.versions) { version in
-                        Text(version.id + (version.type == "release" ? "" : " (" + version.type.replacingOccurrences(of: "_", with: " ") + ")"))
-                            .tag(version.id)
+                        let versionTitle = version.id + (version.type == "release" ? "" : " (" + version.type.replacingOccurrences(of: "_", with: " ") + ")")
+                        Text(versionTitle).tag(version.id)
                     }
                 }
                 HStack {

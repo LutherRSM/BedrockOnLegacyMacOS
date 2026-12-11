@@ -103,7 +103,7 @@ final class IOSEditionModel: ObservableObject {
         guard status?.running == true, watching == nil else { return }
         watching = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(4))
+                try? await Task.sleep(nanoseconds: UInt64((4) * 1_000_000_000))
                 guard let self else { return }
                 await self.refresh()
                 if self.status?.running != true { await self.model?.refresh(); break }

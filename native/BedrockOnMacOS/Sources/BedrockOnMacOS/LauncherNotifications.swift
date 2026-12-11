@@ -244,7 +244,7 @@ private struct NotificationPopover: View {
                         LazyVStack(spacing: 8) {
                             ForEach(inbox.items) { item in notificationRow(item) }
                         }
-                    }.scrollIndicators(.hidden).frame(maxHeight: 300)
+                    }.frame(maxHeight: 300)
                 }
             }
             HStack(alignment: .top, spacing: 8) {

@@ -66,7 +66,7 @@ def is_macho(path):
         return stream.read(4) in {bytes.fromhex(m) for m in ('feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca')}
 
 
-def unified_auth():
+def unified_auth(minimum_macos=None):
     """The x86_64 sign-in programs build-unified-auth.py recorded, for this macOS minimum and overlay."""
     record_path = UNIFIED_AUTH / 'unified-auth-build.json'
     source = UNIFIED_AUTH / 'source/blockintosh-source.json'
@@ -76,7 +76,8 @@ def unified_auth():
     record = json.loads(record_path.read_text())
     if record.get('architecture') != ARCHITECTURE:
         raise SystemExit(str(UNIFIED_AUTH) + ' was not built for x86_64.')
-    if record.get('minimumMacOS') != json.loads((ROOT / 'release.json').read_text())['minimumMacOS']:
+    expected_minimum = minimum_macos or json.loads((ROOT / 'release.json').read_text())['minimumMacOS']
+    if record.get('minimumMacOS') != expected_minimum:
         raise SystemExit('Unified sign-in was built for another macOS minimum; rebuild it.')
     if digest(source) != record.get('sourceManifestSHA256'):
         raise SystemExit('Unified sign-in source changed since it was built; rebuild it.')
@@ -144,6 +145,8 @@ def main():
     parser.add_argument('--base-app', type=Path, help='A published Blockintosh.app, for Windows-side inputs')
     parser.add_argument('--scratch', type=Path, default=ROOT / 'artifacts/native-build-x86_64')
     parser.add_argument('--sdk', default='macosx')
+    parser.add_argument('--minimum-macos', help='App deployment target; use 12.0 for the Monterey Intel port')
+    parser.add_argument('--intel-dxvk-minimum-macos', help='Minecraft gameplay minimum for Intel DXVK; defaults to --minimum-macos')
     parser.add_argument('--runtime-source', type=Path, default=ROOT / 'artifacts/runtime')
     parser.add_argument('--icon-cache', type=Path, help='Reuse source-matched compiled artwork instead of actool')
     parser.add_argument('--feed', default=FEED, help='Sparkle appcast; empty for none')
@@ -155,14 +158,19 @@ def main():
         raise SystemExit('Choose a new output; existing apps are never replaced.')
     output.parent.mkdir(parents=True, exist_ok=True)
     release = json.loads((ROOT / 'release.json').read_text())
+    minimum_macos = args.minimum_macos or release['minimumMacOS']
+    intel_dxvk_minimum = args.intel_dxvk_minimum_macos or (args.minimum_macos if args.minimum_macos else
+                                                            release.get('minimumGameMacOSByBackend', {}).get('intel-dxvk', release['minimumGameMacOS']))
+    release['minimumMacOS'] = minimum_macos
+    release.setdefault('minimumGameMacOSByBackend', {})['intel-dxvk'] = intel_dxvk_minimum
     snapshot = inputs(ROOT)
-    auth = unified_auth()
+    auth = unified_auth(minimum_macos)
     env = {key: value for key, value in os.environ.items() if key != 'SDKROOT'}
     sdk = run(['/usr/bin/xcrun', '--sdk', args.sdk, '--show-sdk-path'], env=env, capture_output=True, text=True).stdout.strip()
-    env.update(SDKROOT=sdk, PYTHONDONTWRITEBYTECODE='1')
+    env.update(SDKROOT=sdk, PYTHONDONTWRITEBYTECODE='1', MACOSX_DEPLOYMENT_TARGET=minimum_macos)
     if args.icon_cache:
         env['BOM_COMPILED_ICON_CACHE'] = str(args.icon_cache.resolve())
-    products = swift_products(sdk, args.scratch.resolve(), release['minimumMacOS'], env)
+    products = swift_products(sdk, args.scratch.resolve(), minimum_macos, env)
     stage_windows_inputs(args.base_app and args.base_app.resolve(), env)
     # package-native-backend copies the file picker app from artifacts; the x86_64 binary replaces its own below
     picker_source = ROOT / 'artifacts/BlockintoshFilePicker.app/Contents'
@@ -172,6 +180,9 @@ def main():
             'CFBundleIdentifier': 'dev.bedrockonmacos.filepicker', 'CFBundleName': 'Blockintosh File Picker',
             'CFBundleExecutable': 'BlockintoshFilePicker', 'CFBundlePackageType': 'APPL',
             'LSUIElement': True, 'LSMinimumSystemVersion': release['minimumMacOS']}))
+    picker_info = plistlib.loads((picker_source / 'Info.plist').read_bytes())
+    picker_info['LSMinimumSystemVersion'] = minimum_macos
+    (picker_source / 'Info.plist').write_bytes(plistlib.dumps(picker_info))
 
     with tempfile.TemporaryDirectory(prefix='.intel-app-', dir=output.parent) as work:
         work = Path(work)
@@ -181,7 +192,8 @@ def main():
         (contents / 'MacOS').mkdir(parents=True)
         (contents / 'Frameworks').mkdir()
         run([sys.executable, '-B', ROOT / 'scripts/package-native-backend.py', backend, '--intel',
-             '--runtime-source', args.runtime_source], env=env)
+             '--runtime-source', args.runtime_source, '--minimum-macos', minimum_macos,
+             '--intel-dxvk-minimum-macos', intel_dxvk_minimum], env=env)
         for name in ('BedrockOnMacOS', 'BedrockCredentials'):
             shutil.copy2(products / name, contents / 'MacOS' / name)
             clean_build_rpaths(contents / 'MacOS' / name)
@@ -259,6 +271,8 @@ def main():
         run(['/usr/bin/codesign', '--force', '--sign', '-', app])
         run(['/usr/bin/codesign', '--verify', '--deep', '--strict', app])
         verify(app)
+        run([sys.executable, '-B', ROOT / 'scripts/audit-macos-app.py', app,
+             '--minimum', minimum_macos, '--architecture', ARCHITECTURE], env=env)
         if inputs(ROOT) != snapshot:
             raise RuntimeError('Build inputs changed during the build; build again.')
         app.rename(output)
@@ -282,11 +296,15 @@ sys.path.insert(0, sys.argv[1] + '/scripts')
 import launcher_paths as paths, launcher_graphics as graphics, launcher_metalsharp as runtime, launcher_uwp as uwp
 assert platform.machine() == 'x86_64' and paths.PACKAGED and paths.INTEL, 'not the Intel build'
 assert paths.ENGINE_VERSION.endswith('-intel'), paths.ENGINE_VERSION
-runtime.require_integration(paths.engine_root(paths.ENGINE), 'intel')
+minimum = tuple(map(int, json.load(open(sys.argv[1] + '/release.json'))['minimumMacOS'].split('.')))
+runtime.require_integration(paths.engine_root(paths.ENGINE), 'intel', allow_missing_optional=minimum < (15, 0))
 plans = {backend: graphics.runtime_plan(backend) for backend in graphics.SELECTABLE_BACKENDS}
 assert set(plans) == set(graphics.INTEL_BACKENDS), sorted(plans)
 assert plans['intel-dxvk']['available'], plans['intel-dxvk']['missing']
-assert not [m for m in plans['intel-vkd3d']['missing'] if not m.startswith('an AMD')], plans['intel-vkd3d']['missing']
+if (paths.engine_root(paths.ENGINE) / 'lib/moltenvk-vkmt/libMoltenVK.dylib').is_file():
+    assert not [m for m in plans['intel-vkd3d']['missing'] if not m.startswith('an AMD')], plans['intel-vkd3d']['missing']
+else:
+    assert not plans['intel-vkd3d']['available'], 'Monterey Intel build unexpectedly includes VKD3D-Proton'
 assert not uwp.available() and graphics.default_backend() == 'intel-dxvk'
 print(json.dumps({b: p['available'] for b, p in plans.items()}))
 ''', str(backend)], env=environment, capture_output=True, text=True)

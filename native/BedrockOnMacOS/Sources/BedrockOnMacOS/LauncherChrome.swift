@@ -92,7 +92,7 @@ struct LauncherSidebar: View {
             .launcherGlass(cornerRadius: 16, interactive: true)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.borderlessButton).buttonStyle(.plain).menuIndicator(.hidden)
         .accessibilityLabel("Account: " + model.effectiveAccountName + ", profile " + model.selectedProfileName)
     }
 
@@ -144,7 +144,8 @@ struct LauncherHeader: View {
                 HStack(spacing: 0) {
                     ForEach(page.isGameTab ? game.tabs : [page]) { tab in
                         Button { navigate(tab) } label: {
-                            Text(page.isGameTab ? game.tabTitle(tab) : tab.tabTitle).font(.system(size: 15, weight: page == tab ? .semibold : .regular))
+                            let tabTitle = page.isGameTab ? game.tabTitle(tab) : tab.tabTitle
+                            Text(tabTitle).font(.system(size: 15, weight: page == tab ? .semibold : .regular))
                                 // one line at its own width: a narrow window must not break "Installations" in two
                                 .lineLimit(1).fixedSize()
                                 .foregroundStyle(page == tab ? Color.white : Color.white.opacity(0.72))

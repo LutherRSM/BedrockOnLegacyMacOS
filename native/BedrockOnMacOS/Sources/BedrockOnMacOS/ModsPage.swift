@@ -161,7 +161,7 @@ struct ModsPage: View {
             guard !installedTab, !enhancementsTab else { return }
             loading = true; message = nil; result = nil
             do {
-                try await Task.sleep(for: .milliseconds(350))
+                try await Task.sleep(nanoseconds: UInt64((350) * 1_000_000))
                 let response = try await model.searchMods(query: query, kind: kind, sort: sort, page: page)
                 try Task.checkCancellation()
                 result = response; catalogHasNext = response.hasNext(page: page)

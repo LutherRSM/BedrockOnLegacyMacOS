@@ -467,8 +467,6 @@ struct EnhancementsView: View {
             .overlay(RoundedRectangle(cornerRadius: LauncherLook.radius(16, 4)).strokeBorder(open ? LauncherTheme.mint.opacity(0.3) : .clear))
             .id("world-card-" + world.id)
             .overlay(alignment: .top) { Color.clear.frame(height: 1).id("world-top-" + world.id) }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { cardPositions.top[world.id] = $0.minY }
-            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: { cardPositions.viewport = $0 }
     }
     /// one world's tuning: its packs, the three multipliers, and apply
     private func worldTuner(_ world: EnhancementSnapshot.RTXWorld) -> some View {
@@ -549,11 +547,18 @@ struct EnhancementsView: View {
                 } else if item.installed {
                     if item.id == "levilamina" {
                         leviVersionPicker(item)
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) {
-                                installModButton(item)
-                                toggleButton(item, fillWidth: true)
+                        if #available(macOS 13.0, *) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    installModButton(item)
+                                    toggleButton(item, fillWidth: true)
+                                }
+                                VStack(spacing: 8) {
+                                    installModButton(item)
+                                    toggleButton(item, fillWidth: true)
+                                }
                             }
+                        } else {
                             VStack(spacing: 8) {
                                 installModButton(item)
                                 toggleButton(item, fillWidth: true)
@@ -830,17 +835,22 @@ struct EnhancementsView: View {
         }
     }
 
+    private func loadPackTuning() {
+        // Keep the selected pack's last applied values as the initial slider values.
+        let tuning = otherPacks.first { $0.id == pack }?.tuning
+        fog = tuning?.fog ?? 1
+        emissivity = tuning?.emissivity ?? 1
+        roughness = tuning?.roughness ?? 1
+    }
+
     private var tuner: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !otherPacks.isEmpty {
                 Picker("Resource pack", selection: $pack) {
                     ForEach(otherPacks) { Text($0.name).tag($0.id) }
                 }.font(.system(size: 12))
-                    .onChange(of: pack, initial: true) {
-                        // the pack's last applied values, until changed here
-                        let tuning = otherPacks.first { $0.id == pack }?.tuning
-                        fog = tuning?.fog ?? 1; emissivity = tuning?.emissivity ?? 1; roughness = tuning?.roughness ?? 1
-                    }
+                    .onAppear { loadPackTuning() }
+                    .onChange(of: pack) { _ in loadPackTuning() }
                 tuningSlider("Fog distance", value: $fog)
                 tuningSlider("Emissivity", value: $emissivity)
                 tuningSlider("Roughness", value: $roughness)

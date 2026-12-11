@@ -82,7 +82,7 @@ final class AchievementToaster {
             panel.animator().alphaValue = 1
         }
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(6))
+            try? await Task.sleep(nanoseconds: UInt64((6) * 1_000_000_000))
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.4
                 panel.animator().alphaValue = 0

@@ -62,7 +62,7 @@ struct UpdateSheet: View {
                     LauncherNote("Release notes for " + (item.displayVersionString) + " are not available.")
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(20).textSelection(.enabled)
-        }.scrollIndicators(.automatic)
+        }
             .frame(maxHeight: 280)
             .background(LauncherTheme.frame.opacity(0.45), in: RoundedRectangle(cornerRadius: LauncherLook.radius(18, 4)))
             .overlay(RoundedRectangle(cornerRadius: LauncherLook.radius(18, 4)).strokeBorder(LauncherTheme.border))

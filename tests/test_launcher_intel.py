@@ -1,5 +1,6 @@
 """Blockintosh Intel: Blockintosh Wine Intel's DXVK and VKD3D-Proton lanes, apart from Apple silicon's renderers."""
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import plistlib
@@ -16,6 +17,11 @@ import launcher_accounts as accounts
 import launcher_paths as paths
 import launcher_service as service
 import launcher_uwp as uwp
+import launcher_metalsharp as metalsharp
+_packaging_path = Path(__file__).resolve().parents[1] / 'scripts/package-native-backend.py'
+_packaging_spec = importlib.util.spec_from_file_location('package_native_backend', _packaging_path)
+packaging = importlib.util.module_from_spec(_packaging_spec)
+_packaging_spec.loader.exec_module(packaging)
 
 LANE = 'share/blockintosh/vkd3d/x86_64-windows'
 
@@ -150,6 +156,48 @@ class IntelTests(unittest.TestCase):
             (root / 'lib/wine/x86_64-windows/d3d11.dll').write_bytes(b'changed')
             with self.assertRaisesRegex(RuntimeError, 'missing or changed'):
                 runtime.require_integration(root, 'intel')
+
+    def test_monterey_bundle_prunes_only_the_macos15_amd_renderer(self):
+        engine = self.data / 'prune-engine'
+        dxvk = engine / 'lib/libMoltenVK.dylib'
+        vkd3d = engine / 'lib/moltenvk-vkmt/libMoltenVK.dylib'
+        dll = engine / LANE / 'd3d12.dll'
+        for path in (dxvk, vkd3d, dll):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'component')
+        packaging.prune_monterey_intel_vkd3d(engine, '12.0')
+        self.assertTrue(dxvk.is_file())
+        self.assertFalse(vkd3d.exists())
+        self.assertFalse(dll.exists())
+
+    def test_runtime_receipt_allows_only_explicitly_pruned_intel_vkd3d_files(self):
+        lock = json.loads((runtime.ROOT / 'sources.lock.json').read_text())
+        expected = lock['metalsharp_blockintosh_intel']
+        root = self.data / 'pruned-installed'
+        for relative in expected['fileSHA256']:
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(relative.encode())
+        record = {key: expected[key] for key in ('integration', 'blockintoshWine', 'wineVersion', 'architecture')}
+        (root / '.blockintosh-runtime.json').write_text(json.dumps(record))
+        digest = hashlib.sha256((root / '.blockintosh-runtime.json').read_bytes()).hexdigest()
+        (root / '.blockintosh-install.json').write_text(json.dumps(
+            {'archiveSHA256': lock['blockintosh_wine_release_intel']['sha256'], 'recordSHA256': digest}))
+        hashes = {relative: hashlib.sha256(relative.encode()).hexdigest() for relative in expected['fileSHA256']}
+        pinned = {**lock, 'metalsharp_blockintosh_intel': {**expected, 'recordSHA256': digest, 'fileSHA256': hashes}}
+        original = Path.read_text
+
+        def read_text(path, *args, **kwargs):
+            if path == runtime.ROOT / 'sources.lock.json':
+                return json.dumps(pinned)
+            return original(path, *args, **kwargs)
+        with patch.object(Path, 'read_text', read_text):
+            (root / 'lib/moltenvk-vkmt/libMoltenVK.dylib').unlink()
+            (root / LANE).rename(root / 'vkd3d-removed')
+            # Default verification still detects missing pinned files.
+            with self.assertRaisesRegex(RuntimeError, 'missing or changed'):
+                metalsharp.require_integration(root, 'intel')
+            metalsharp.require_integration(root, 'intel', allow_missing_optional=True)
 
     def test_gpu_vendors_reads_display_controllers_only(self):
         devices = [{'class-code': bytes([0, 0, 3, 0]), 'vendor-id': bytes([0x02, 0x10, 0, 0])},

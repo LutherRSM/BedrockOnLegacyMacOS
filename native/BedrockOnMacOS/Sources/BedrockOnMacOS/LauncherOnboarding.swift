@@ -105,7 +105,7 @@ struct LauncherOnboardingView: View {
                 .padding(.bottom, geometry.size.width < 1100 ? 18 : 24)
                 .frame(maxWidth: 1220, minHeight: geometry.size.height, alignment: .center)
                 .frame(maxWidth: .infinity)
-            }.scrollIndicators(.hidden)
+            }
         }
         .animation(LauncherMotion.animation(reduceMotion: reduceMotion), value: setup.step)
         .animation(LauncherMotion.animation(reduceMotion: reduceMotion), value: signedIn)

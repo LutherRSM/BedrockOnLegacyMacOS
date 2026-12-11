@@ -37,6 +37,19 @@ def is_macho(path):
         return stream.read(4) in MACHO
 
 
+def prune_monterey_intel_vkd3d(engine, minimum_macos):
+    """Drop the AMD-only D3D12 renderer whose MoltenVK binary requires macOS 15."""
+    if not minimum_macos or tuple(map(int, minimum_macos.split('.'))) >= (15, 0):
+        return
+    engine = Path(engine)
+    for relative in ('lib/moltenvk-vkmt', 'share/blockintosh/vkd3d'):
+        path = engine / relative
+        if path.is_symlink() or path.is_file():
+            path.unlink(missing_ok=True)
+        elif path.is_dir():
+            shutil.rmtree(path)
+
+
 def validate_links(folder):
     folder = Path(folder).resolve()
     for path in folder.rglob('*'):
@@ -203,7 +216,7 @@ def python_site_packages(details):
 INTEL_ENGINE = 'blockintosh-wine-7.0-intel'
 
 
-def package(destination, runtime_source, python_source, intel=False):
+def package(destination, runtime_source, python_source, intel=False, minimum_macos=None, intel_dxvk_minimum_macos=None):
     import launcher_metalsharp
     if intel:
         launcher_metalsharp.require_integration(Path(runtime_source) / 'engines' / INTEL_ENGINE, 'intel')
@@ -337,8 +350,13 @@ def package(destination, runtime_source, python_source, intel=False):
     mappings = [(source_engine.resolve(), engine), (source_graphics.resolve(), graphics),
                 (framework_source.resolve(), framework)]
     release = json.loads((ROOT / 'release.json').read_text())
+    if minimum_macos:
+        release['minimumMacOS'] = minimum_macos
+    if intel_dxvk_minimum_macos:
+        release.setdefault('minimumGameMacOSByBackend', {})['intel-dxvk'] = intel_dxvk_minimum_macos
     if DIAGNOSTIC:
         release.update(build=release['build'] + '.3', diagnosticBuild=True, diagnosticID='freeze3')
+    if DIAGNOSTIC or (intel and (minimum_macos or intel_dxvk_minimum_macos)):
         (destination / 'release.json').write_text(json.dumps(release, indent=2) + '\n')
     python_libraries = {} if intel else package_python_libraries(destination)
     relocate_libraries(destination, mappings, release['minimumMacOS'], release['minimumGameMacOS'], python_libraries)
@@ -361,6 +379,7 @@ def package(destination, runtime_source, python_source, intel=False):
         # installed it.
         shutil.copy2(source_engine / '.blockintosh-install.json', engine / '.blockintosh-install.json')
         launcher_metalsharp.require_integration(engine, 'intel')
+        prune_monterey_intel_vkd3d(engine, minimum_macos)
         alias = destination / 'artifacts/runtime/engines' / INTEL_ENGINE
         alias.parent.mkdir(parents=True, exist_ok=True)
         alias.symlink_to(os.path.relpath(engine, alias.parent), target_is_directory=True)
@@ -414,7 +433,10 @@ if __name__ == '__main__':
     parser.add_argument('--python-source', type=Path, help='Default: artifacts/launcher-python/bin/python3, '
                         'or artifacts/launcher-python-x86_64/bin/python3 with --intel')
     parser.add_argument('--intel', action='store_true', help="Blockintosh Intel's backend (x86_64, Intel Macs)")
+    parser.add_argument('--minimum-macos', help='App deployment target override for an Intel compatibility build')
+    parser.add_argument('--intel-dxvk-minimum-macos', help='Game minimum for the Intel DXVK backend')
     args = parser.parse_args()
     python = args.python_source or ROOT / ('artifacts/launcher-python-x86_64/bin/python3' if args.intel
                                            else 'artifacts/launcher-python/bin/python3')
-    package(args.destination, args.runtime_source, python, args.intel)
+    package(args.destination, args.runtime_source, python, args.intel, args.minimum_macos,
+            args.intel_dxvk_minimum_macos)

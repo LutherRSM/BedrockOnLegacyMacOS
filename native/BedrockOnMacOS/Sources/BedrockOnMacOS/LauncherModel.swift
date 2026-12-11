@@ -539,7 +539,7 @@ final class LauncherModel: ObservableObject {
                     await self?.refreshFriends()
                 }
                 self?.updateDiscordPresence()
-                try? await Task.sleep(for: .seconds(5))
+                try? await Task.sleep(nanoseconds: UInt64((5) * 1_000_000_000))
             }
         }
     }
@@ -996,7 +996,7 @@ final class LauncherModel: ObservableObject {
                 guard !data.isEmpty else { handle.readabilityHandler = nil; return }
                 guard activityOutput.append(data) else { return }
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(100))
+                    try? await Task.sleep(nanoseconds: UInt64((100) * 1_000_000))
                     self?.appendLog(activityOutput.take())
                 }
             }

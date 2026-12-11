@@ -20,7 +20,6 @@ struct BedrockOnMacOSApp: App {
                 .frame(minWidth: 960, minHeight: 660)
                 .onAppear { delegate.model = model; NSApp.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true) }
         }
-        .defaultSize(width: 1280, height: 760)
         .windowStyle(.hiddenTitleBar)
         .commands {
             CommandGroup(replacing: .newItem) {}

@@ -55,7 +55,7 @@ struct DashboardNews: View {
             if let data = try? Data(contentsOf: local) { launcherArticle = try? JSONDecoder().decode(NewsArticle.self, from: data) }
             while !Task.isCancelled {
                 await load()
-                do { try await Task.sleep(for: .seconds(15 * 60)) } catch { return }
+                do { try await Task.sleep(nanoseconds: UInt64((15 * 60) * 1_000_000_000)) } catch { return }
             }
         }
     }

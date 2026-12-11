@@ -62,7 +62,7 @@ jobs:
 
   tests:
     name: Regression tests
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -99,7 +99,8 @@ jobs:
 
   native:
     name: Native build
-    runs-on: macos-26
+    # This job builds and audits x86_64 binaries on the stable Intel macOS 15 image.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -120,6 +121,11 @@ jobs:
         run: |
           minimum="$(plutil -extract minimumMacOS raw release.json)"
           swift build --package-path native/BedrockOnMacOS -c release --triple "x86_64-apple-macosx$minimum"
+
+      - name: Monterey Intel launcher (x86_64, macOS 12.0)
+        # A separate deployment-target compile catches SwiftUI APIs newer than Monterey.
+        run: |
+          swift build --package-path native/BedrockOnMacOS -c release --triple "x86_64-apple-macosx12.0"
 
       - name: Windows modules (DLL injector, GPTK DLSS quality)
         run: |

@@ -20,6 +20,12 @@ enum WallpaperSnapshot {
     }
 
     static func capture(displayID: CGDirectDisplayID) async -> NSImage? {
+        guard #available(macOS 14.0, *) else { return nil }
+        return await captureModern(displayID: displayID)
+    }
+
+    @available(macOS 14.0, *)
+    private static func captureModern(displayID: CGDirectDisplayID) async -> NSImage? {
         guard CGPreflightScreenCaptureAccess() else { return nil }
         do {
             // The on-screen-only query can omit desktop windows even when
@@ -313,7 +319,7 @@ final class WallpaperTrackingView: NSView {
     private func refreshAcrossTransition() {
         refresh(force: true)
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(1500))
+            try? await Task.sleep(nanoseconds: UInt64((1500) * 1_000_000))
             self?.refresh(force: true)
         }
     }
@@ -332,7 +338,7 @@ final class WallpaperTrackingView: NSView {
         guard window != nil else { loadTask?.cancel(); return }
         refresh()
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(nanoseconds: UInt64((500) * 1_000_000))
             guard let self, self.window?.isVisible == true else { return }
             self.offerAccess()
             self.refresh(force: true)
