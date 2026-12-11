@@ -206,7 +206,10 @@ def main():
     parser.add_argument('--test', action='store_true')
     parser.add_argument('--architecture', choices=('arm64', 'x86_64'), default='arm64',
                         help='x86_64: Blockintosh Intel\'s, in artifacts/unified-auth-x86_64')
+    parser.add_argument('--minimum-macos', help='Deployment target override for a separate compatibility build')
     args = parser.parse_args()
+    global MINIMUM_MACOS
+    MINIMUM_MACOS = args.minimum_macos or MINIMUM_MACOS
     global OUTPUT
     if args.architecture != 'arm64':
         OUTPUT = OUTPUT.with_name(OUTPUT.name + '-' + args.architecture)
