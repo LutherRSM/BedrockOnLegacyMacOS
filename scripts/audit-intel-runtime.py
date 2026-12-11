@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 MAGIC = {bytes.fromhex(x) for x in (
-    "feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca"
+    "feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca"
 )}
 
 
