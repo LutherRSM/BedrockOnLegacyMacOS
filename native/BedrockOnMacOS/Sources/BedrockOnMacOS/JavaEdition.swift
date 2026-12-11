@@ -769,8 +769,8 @@ struct JavaInstanceSheet: View {
                 TextField("Name", text: $name)
                 Picker("Version", selection: $game) {
                     ForEach(java.versions) { version in
-                        Text(version.id + (version.type == "release" ? "" : " (" + version.type.replacingOccurrences(of: "_", with: " ") + ")"))
-                            .tag(version.id)
+                        let versionTitle = version.id + (version.type == "release" ? "" : " (" + version.type.replacingOccurrences(of: "_", with: " ") + ")")
+                        Text(versionTitle).tag(version.id)
                     }
                 }
                 HStack {
