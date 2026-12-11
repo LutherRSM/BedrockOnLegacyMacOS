@@ -664,17 +664,6 @@ struct LauncherColumns<Main: View, Aside: View>: View {
     @ViewBuilder var main: Main
     @ViewBuilder var aside: Aside
     var body: some View {
-        LauncherColumnsLayout {
-            main
-            aside
-        }
-    }
-}
-
-private struct LauncherColumnsLayout: View {
-    let main: AnyView
-    let aside: AnyView
-    var body: some View {
         HStack(alignment: .top, spacing: 20) {
             main.frame(maxWidth: .infinity, alignment: .topLeading)
             aside.frame(width: 280, alignment: .topLeading)
