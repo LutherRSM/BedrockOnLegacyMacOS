@@ -92,7 +92,7 @@ struct LauncherSidebar: View {
             .launcherGlass(cornerRadius: 16, interactive: true)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        .menuStyle(.borderlessButton).buttonStyle(.plain).menuIndicator(.hidden)
         .accessibilityLabel("Account: " + model.effectiveAccountName + ", profile " + model.selectedProfileName)
     }
 
