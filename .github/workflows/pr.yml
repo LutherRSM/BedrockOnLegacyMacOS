@@ -121,6 +121,11 @@ jobs:
           minimum="$(plutil -extract minimumMacOS raw release.json)"
           swift build --package-path native/BedrockOnMacOS -c release --triple "x86_64-apple-macosx$minimum"
 
+      - name: Monterey Intel launcher (x86_64, macOS 12.0)
+        # A separate deployment-target compile catches SwiftUI APIs newer than Monterey.
+        run: |
+          swift build --package-path native/BedrockOnMacOS -c release --triple "x86_64-apple-macosx12.0"
+
       - name: Windows modules (DLL injector, GPTK DLSS quality)
         run: |
           brew install mingw-w64
