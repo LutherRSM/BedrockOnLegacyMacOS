@@ -62,7 +62,7 @@ jobs:
 
   tests:
     name: Regression tests
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 60
     env:
       PYTHONDONTWRITEBYTECODE: '1'
@@ -99,8 +99,8 @@ jobs:
 
   native:
     name: Native build
-    # This job builds and audits x86_64 binaries; use the Intel macOS 26 runner explicitly.
-    runs-on: macos-26-intel
+    # This job builds and audits x86_64 binaries on the stable Intel macOS 15 image.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
