@@ -42,9 +42,9 @@ def ready(folder):
     return all((folder / relative).is_file() for relative in ('lib/libssl.a', 'lib/libcrypto.a', 'include/openssl/ssl.h'))
 
 
-def build(archive=None, architecture='arm64'):
+def build(archive=None, architecture='arm64', minimum_macos=None):
     lock = pin()
-    minimum = json.loads((ROOT / 'release.json').read_text())['minimumMacOS']
+    minimum = minimum_macos or json.loads((ROOT / 'release.json').read_text())['minimumMacOS']
     destination = prefix(architecture)
     record = destination / 'blockintosh-openssl.json'
     expected = {**lock, 'minimumMacOS': minimum, **({} if architecture == 'arm64' else {'architecture': architecture})}
@@ -82,8 +82,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--archive', type=Path, help='A downloaded openssl-<version>.tar.gz instead of fetching it')
     parser.add_argument('--architecture', choices=('arm64', 'x86_64'), default='arm64')
+    parser.add_argument('--minimum-macos', help='Deployment target override for a separate compatibility build')
     args = parser.parse_args()
-    print(build(args.archive.resolve() if args.archive else None, args.architecture))
+    print(build(args.archive.resolve() if args.archive else None, args.architecture, args.minimum_macos))
 
 
 if __name__ == '__main__':
