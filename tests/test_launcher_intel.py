@@ -1,5 +1,6 @@
 """Blockintosh Intel: Blockintosh Wine Intel's DXVK and VKD3D-Proton lanes, apart from Apple silicon's renderers."""
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import plistlib
@@ -17,7 +18,10 @@ import launcher_paths as paths
 import launcher_service as service
 import launcher_uwp as uwp
 import launcher_metalsharp as metalsharp
-import package_native_backend as packaging
+_packaging_path = Path(__file__).resolve().parents[1] / 'scripts/package-native-backend.py'
+_packaging_spec = importlib.util.spec_from_file_location('package_native_backend', _packaging_path)
+packaging = importlib.util.module_from_spec(_packaging_spec)
+_packaging_spec.loader.exec_module(packaging)
 
 LANE = 'share/blockintosh/vkd3d/x86_64-windows'
 
