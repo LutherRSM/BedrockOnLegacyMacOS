@@ -22,7 +22,8 @@ def macho(path):
 
 
 def version_tuple(value):
-    return tuple(int(x) for x in value.split("."))
+    parts = tuple(int(x) for x in value.split("."))
+    return parts + (0,) * (3 - len(parts))
 
 
 def inspect(path):
