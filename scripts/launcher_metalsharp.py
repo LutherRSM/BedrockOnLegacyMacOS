@@ -43,7 +43,7 @@ def require_supported():
 LOCK_SUFFIX = {'arm64': '', 'x86_64': '_x86_64', 'intel': '_intel'}
 
 
-def require_integration(root, architecture='arm64'):
+def require_integration(root, architecture='arm64', allow_missing_optional=False):
     root = Path(root)
     try:
         record = json.loads((root / '.blockintosh-runtime.json').read_text())
@@ -68,7 +68,15 @@ def require_integration(root, architecture='arm64'):
                       unix + 'winemac.so': record['driverSHA256']}
         for relative, digest in hashes.items():
             path = root / relative
-            if Path(relative).is_absolute() or '..' in Path(relative).parts or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            if Path(relative).is_absolute() or '..' in Path(relative).parts:
+                raise ValueError('runtime mismatch')
+            if not path.is_file():
+                optional = architecture == 'intel' and allow_missing_optional and relative.startswith((
+                    'lib/moltenvk-vkmt/', 'share/blockintosh/vkd3d/'))
+                if optional:
+                    continue
+                raise ValueError('runtime mismatch')
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError('runtime mismatch')
     except (OSError, KeyError, ValueError, TypeError):
         raise RuntimeError('Blockintosh Wine ' + VERSION + ' is missing or changed. Install it again (scripts/install-metalsharp.py).') from None
