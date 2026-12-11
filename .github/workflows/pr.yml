@@ -99,7 +99,8 @@ jobs:
 
   native:
     name: Native build
-    runs-on: macos-26
+    # This job builds and audits x86_64 binaries; use the Intel macOS 26 runner explicitly.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
