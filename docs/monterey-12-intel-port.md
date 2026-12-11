@@ -17,6 +17,14 @@ DXVK and MoltenVK). Do not enable `intel-vkd3d` on Intel HD Graphics 6000:
 the existing backend explicitly requires an AMD Radeon GPU for its D3D12
 path. This port must preserve that restriction.
 
+The pinned [Blockintosh Wine 7.0 Intel release notes](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0)
+state that its Direct3D 11/DXVK path targets macOS 10.15 and later. The same
+notes say the Intel package was tested under Rosetta on Apple silicon, while
+the Intel-Mac test reported there used an AMD Radeon Pro 5500M on the separate
+D3D12 path; the exact package had not yet been tested on an Intel Mac. This is
+encouraging for Monterey, but it does not establish compatibility with the
+Intel HD Graphics 6000.
+
 ## Required work before a Monterey release
 
 1. Build the launcher and sign-in components with a macOS 12 deployment
