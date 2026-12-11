@@ -2,6 +2,12 @@ name: Monterey Intel runtime audit
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/audit-intel-runtime.py"
+      - ".github/workflows/monterey-intel-audit.yml"
+      - "sources.lock.json"
   push:
     branches: [monterey-12-intel-compat]
     paths:
