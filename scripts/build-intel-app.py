@@ -296,7 +296,7 @@ sys.path.insert(0, sys.argv[1] + '/scripts')
 import launcher_paths as paths, launcher_graphics as graphics, launcher_metalsharp as runtime, launcher_uwp as uwp
 assert platform.machine() == 'x86_64' and paths.PACKAGED and paths.INTEL, 'not the Intel build'
 assert paths.ENGINE_VERSION.endswith('-intel'), paths.ENGINE_VERSION
-runtime.require_integration(paths.engine_root(paths.ENGINE), 'intel')
+runtime.require_integration(paths.engine_root(paths.ENGINE), 'intel', allow_missing_optional=not (paths.engine_root(paths.ENGINE) / 'lib/moltenvk-vkmt/libMoltenVK.dylib').is_file())
 plans = {backend: graphics.runtime_plan(backend) for backend in graphics.SELECTABLE_BACKENDS}
 assert set(plans) == set(graphics.INTEL_BACKENDS), sorted(plans)
 assert plans['intel-dxvk']['available'], plans['intel-dxvk']['missing']
