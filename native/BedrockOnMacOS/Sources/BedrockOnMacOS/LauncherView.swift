@@ -66,7 +66,7 @@ struct LauncherView: View {
         .foregroundStyle(LauncherTheme.text)
         .buttonStyle(LauncherButtonStyle())
 
-        .focusedSceneValue(\.launcherNavigation, model.onboardingPresented ? nil :
+        .focusedValue(\.launcherNavigation, model.onboardingPresented ? nil :
                             LauncherNavigation(classic: classic, reduceMotion: reduceMotion, navigate: navigate))
         .onAppear {
             if model.directLaunch { page = .activity }
