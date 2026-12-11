@@ -48,6 +48,31 @@ architecture and deployment target, and the presence of the Intel Wine and
 MoltenVK runtime files. It is a preflight, not proof of graphics or gameplay
 compatibility. A successful Monterey release still requires an on-device test.
 
+## Separate Monterey build path
+
+The Intel builder now accepts an explicit deployment target. The default remains
+the release's existing macOS 15.0 target; this override does not modify
+`release.json`:
+
+```sh
+python3 scripts/install-metalsharp.py --arch intel
+python3 scripts/prepare-launcher-auth.py --architecture x86_64
+python3 scripts/build-static-openssl.py --architecture x86_64 --minimum-macos 12.0
+python3 scripts/build-unified-auth.py --architecture x86_64 --minimum-macos 12.0 --stage-only
+python3 scripts/build-unified-auth.py --architecture x86_64 --minimum-macos 12.0 --build-staged --ad-hoc
+python3 scripts/build-intel-app.py --minimum-macos 12.0
+```
+
+The build also needs the repository's existing GDK, WinRT, Arke bridge and
+icon inputs. Supply `--base-app` to the Intel builder when those Windows-side
+inputs should be copied from a published Blockintosh app. The resulting app
+sets the Intel DXVK gameplay minimum to macOS 12.0; VKD3D remains separately
+gated and is not a renderer for the Intel HD 6000.
+
+CI now compiles the x86_64 Swift launcher with a macOS 12.0 deployment target.
+That catches unavailable SwiftUI APIs at compile time. The Monterey app build
+also runs the complete bundle audit before it can be emitted.
+
 ## Important limitation
 
 The project cannot honestly claim Monterey support until the pinned runtime
