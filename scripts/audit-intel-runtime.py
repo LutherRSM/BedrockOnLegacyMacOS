@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect every Mach-O in the pinned Intel Wine runtime for Monterey compatibility."""
+"""Audit the Intel DXVK runtime for Monterey; skip the separate macOS 15 AMD-only VKD3D lane."""
 import argparse
 import re
 import subprocess
@@ -69,6 +69,11 @@ def main():
     print(f"Mach-O files: {len(files)}")
     for path in files:
         relative = path.relative_to(root)
+        # The separate VKD3D-Proton renderer is D3D12/AMD-only and its own MoltenVK
+        # requires macOS 15. Monterey builds omit this lane; it is not part of DXVK.
+        if version_tuple(args.minimum) < version_tuple('15.0') and relative.as_posix().startswith('Contents/lib/moltenvk-vkmt/'):
+            print(f"[SKIP] {relative} | optional AMD-only VKD3D renderer (requires macOS 15)")
+            continue
         archs, minima, error = inspect(path)
         status = "OK"
         if error:
