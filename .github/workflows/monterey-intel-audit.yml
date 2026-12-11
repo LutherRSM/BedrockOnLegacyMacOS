@@ -34,7 +34,7 @@ jobs:
         run: |
           app="$(find "$RUNNER_TEMP/runtime" -type d -name 'Blockintosh Wine Intel.app' -print -quit)"
           test -n "$app" || { echo "Intel Wine app not found in archive"; exit 1; }
-          python3 scripts/audit-intel-runtime.py "$app" --minimum 12.0 --architecture x86_64 | tee "$RUNNER_TEMP/monterey-runtime-audit.txt"
+          python3 scripts/audit-intel-runtime.py "$app" --minimum 12.0 --architecture x86_64 | tee monterey-runtime-audit.txt
 
       - name: Upload audit report
         if: always()
