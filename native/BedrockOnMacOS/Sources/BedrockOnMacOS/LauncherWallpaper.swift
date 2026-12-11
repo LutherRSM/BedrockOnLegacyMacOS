@@ -20,6 +20,12 @@ enum WallpaperSnapshot {
     }
 
     static func capture(displayID: CGDirectDisplayID) async -> NSImage? {
+        guard #available(macOS 14.0, *) else { return nil }
+        return await captureModern(displayID: displayID)
+    }
+
+    @available(macOS 14.0, *)
+    private static func captureModern(displayID: CGDirectDisplayID) async -> NSImage? {
         guard CGPreflightScreenCaptureAccess() else { return nil }
         do {
             // The on-screen-only query can omit desktop windows even when
