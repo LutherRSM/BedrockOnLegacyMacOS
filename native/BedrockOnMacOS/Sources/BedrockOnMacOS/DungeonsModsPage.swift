@@ -274,7 +274,7 @@ struct DungeonsModsPage: View {
             guard !installedTab else { return }
             loading = true; message = nil; result = nil
             do {
-                try await Task.sleep(for: .milliseconds(350))
+                try await Task.sleep(nanoseconds: UInt64((350) * 1_000_000))
                 let response = try await model.searchDungeonsMods(game, query: query, sort: sort, page: page)
                 try Task.checkCancellation()
                 result = response; catalogHasNext = response.hasNext(page: page); loading = false
