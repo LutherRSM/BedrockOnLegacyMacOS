@@ -14,7 +14,7 @@ from pathlib import Path
 
 MACHO_MAGIC = {
     bytes.fromhex(value) for value in
-    ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca")
+    ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca")
 }
 
 
@@ -29,7 +29,8 @@ def is_macho(path):
 
 
 def version_tuple(value):
-    return tuple(int(part) for part in value.split("."))
+    parts = tuple(int(part) for part in value.split("."))
+    return parts + (0,) * (3 - len(parts))
 
 
 def minimum_os(binary):
