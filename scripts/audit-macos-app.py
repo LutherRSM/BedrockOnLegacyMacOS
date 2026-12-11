@@ -75,16 +75,19 @@ def main():
     app = args.app.resolve()
     if not app.is_dir() or app.suffix != ".app":
         parser.error("app must be an existing .app bundle")
-    plist_path = app / "Contents/Info.plist"
-    if not plist_path.is_file():
-        raise SystemExit("Missing Contents/Info.plist")
-    info = plistlib.loads(plist_path.read_bytes())
-    declared = info.get("LSMinimumSystemVersion")
-    if not declared:
-        raise SystemExit("Info.plist has no LSMinimumSystemVersion")
     failures = []
-    if version_tuple(declared) > version_tuple(args.minimum):
-        failures.append(f"App declares macOS {declared}; target is {args.minimum}")
+    app_bundles = [app, *sorted(path for path in app.rglob("*.app") if path.is_dir())]
+    for bundle in app_bundles:
+        plist_path = bundle / "Contents/Info.plist"
+        if not plist_path.is_file():
+            failures.append(f"{bundle.relative_to(app)}: missing Contents/Info.plist")
+            continue
+        info = plistlib.loads(plist_path.read_bytes())
+        declared = info.get("LSMinimumSystemVersion")
+        if not declared:
+            failures.append(f"{bundle.relative_to(app)}: Info.plist has no LSMinimumSystemVersion")
+        elif version_tuple(declared) > version_tuple(args.minimum):
+            failures.append(f"{bundle.relative_to(app)}: declares macOS {declared}; target is {args.minimum}")
 
     binaries = [path for path in app.rglob("*") if is_macho(path)]
     if not binaries:
