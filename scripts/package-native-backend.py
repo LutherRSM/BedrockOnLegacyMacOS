@@ -37,6 +37,19 @@ def is_macho(path):
         return stream.read(4) in MACHO
 
 
+def prune_monterey_intel_vkd3d(engine, minimum_macos):
+    """Drop the AMD-only D3D12 renderer whose MoltenVK binary requires macOS 15."""
+    if not minimum_macos or tuple(map(int, minimum_macos.split('.'))) >= (15, 0):
+        return
+    engine = Path(engine)
+    for relative in ('lib/moltenvk-vkmt', 'share/blockintosh/vkd3d'):
+        path = engine / relative
+        if path.is_symlink() or path.is_file():
+            path.unlink(missing_ok=True)
+        elif path.is_dir():
+            shutil.rmtree(path)
+
+
 def validate_links(folder):
     folder = Path(folder).resolve()
     for path in folder.rglob('*'):
@@ -366,6 +379,7 @@ def package(destination, runtime_source, python_source, intel=False, minimum_mac
         # installed it.
         shutil.copy2(source_engine / '.blockintosh-install.json', engine / '.blockintosh-install.json')
         launcher_metalsharp.require_integration(engine, 'intel')
+        prune_monterey_intel_vkd3d(engine, minimum_macos)
         alias = destination / 'artifacts/runtime/engines' / INTEL_ENGINE
         alias.parent.mkdir(parents=True, exist_ok=True)
         alias.symlink_to(os.path.relpath(engine, alias.parent), target_is_directory=True)
