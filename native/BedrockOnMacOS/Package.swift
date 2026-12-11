@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "BedrockOnMacOS",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v12)],
     products: [.executable(name: "BedrockOnMacOS", targets: ["BedrockOnMacOS"])],
     dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.9.6")],
     targets: [.executableTarget(name: "BedrockOnMacOS", dependencies: [.product(name: "Sparkle", package: "Sparkle")], exclude: ["Resources"],
