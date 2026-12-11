@@ -467,8 +467,6 @@ struct EnhancementsView: View {
             .overlay(RoundedRectangle(cornerRadius: LauncherLook.radius(16, 4)).strokeBorder(open ? LauncherTheme.mint.opacity(0.3) : .clear))
             .id("world-card-" + world.id)
             .overlay(alignment: .top) { Color.clear.frame(height: 1).id("world-top-" + world.id) }
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { cardPositions.top[world.id] = $0.minY }
-            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: { cardPositions.viewport = $0 }
     }
     /// one world's tuning: its packs, the three multipliers, and apply
     private func worldTuner(_ world: EnhancementSnapshot.RTXWorld) -> some View {
