@@ -481,7 +481,7 @@ struct LauncherPageShell<Actions: View, Content: View>: View {
                     }.padding(.top, LauncherLook.radius(30, 24)).launcherEntrance(delay: 0)
                     content.padding(.top, LauncherLook.classic ? (artwork == nil ? 38 : 24) : 22).launcherEntrance(delay: 0.07)
                 }.padding(.horizontal, LauncherLook.radius(40, 32)).padding(.bottom, 24)
-            }.scrollIndicators(.hidden)
+            }
             .onChange(of: scrollResetID) {
                 withAnimation(LauncherMotion.animation(reduceMotion: reduceMotion)) {
                     scroll.scrollTo("page-top", anchor: .top)
