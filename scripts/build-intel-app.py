@@ -300,7 +300,10 @@ runtime.require_integration(paths.engine_root(paths.ENGINE), 'intel', allow_miss
 plans = {backend: graphics.runtime_plan(backend) for backend in graphics.SELECTABLE_BACKENDS}
 assert set(plans) == set(graphics.INTEL_BACKENDS), sorted(plans)
 assert plans['intel-dxvk']['available'], plans['intel-dxvk']['missing']
-assert not [m for m in plans['intel-vkd3d']['missing'] if not m.startswith('an AMD')], plans['intel-vkd3d']['missing']
+if (paths.engine_root(paths.ENGINE) / 'lib/moltenvk-vkmt/libMoltenVK.dylib').is_file():
+    assert not [m for m in plans['intel-vkd3d']['missing'] if not m.startswith('an AMD')], plans['intel-vkd3d']['missing']
+else:
+    assert not plans['intel-vkd3d']['available'], 'Monterey Intel build unexpectedly includes VKD3D-Proton'
 assert not uwp.available() and graphics.default_backend() == 'intel-dxvk'
 print(json.dumps({b: p['available'] for b, p in plans.items()}))
 ''', str(backend)], env=environment, capture_output=True, text=True)
