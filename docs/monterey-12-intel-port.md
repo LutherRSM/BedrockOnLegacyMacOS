@@ -7,10 +7,11 @@ MacBook Air with Intel HD Graphics 6000.
 
 The existing Intel app is not a Monterey build. Its release metadata and
 runtime-selection documentation declare macOS 15+, and the pinned Intel
-runtime has not yet been demonstrated on Monterey. Lowering
-`LSMinimumSystemVersion` alone would be unsafe: every bundled Mach-O,
-Python/native dependency, Wine component and graphics library must also load
-on macOS 12.
+DXVK runtime's static Mach-O audit now passes for macOS 12.0 after excluding
+the optional AMD-only D3D12 lane. This does not establish Intel HD 6000 Vulkan
+feature support or actual Bedrock gameplay. Lowering `LSMinimumSystemVersion`
+alone would be unsafe: every bundled Mach-O, Python/native dependency, Wine
+component and graphics library must also load on macOS 12.
 
 The supported renderer is `intel-dxvk` (Direct3D 9–11 through DXVK and
 MoltenVK). The separate `intel-vkd3d` renderer is an AMD-only D3D12 path and
