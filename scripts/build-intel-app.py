@@ -180,6 +180,9 @@ def main():
             'CFBundleIdentifier': 'dev.bedrockonmacos.filepicker', 'CFBundleName': 'Blockintosh File Picker',
             'CFBundleExecutable': 'BlockintoshFilePicker', 'CFBundlePackageType': 'APPL',
             'LSUIElement': True, 'LSMinimumSystemVersion': release['minimumMacOS']}))
+    picker_info = plistlib.loads((picker_source / 'Info.plist').read_bytes())
+    picker_info['LSMinimumSystemVersion'] = minimum_macos
+    (picker_source / 'Info.plist').write_bytes(plistlib.dumps(picker_info))
 
     with tempfile.TemporaryDirectory(prefix='.intel-app-', dir=output.parent) as work:
         work = Path(work)
