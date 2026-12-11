@@ -14,7 +14,7 @@ from pathlib import Path
 
 MACHO_MAGIC = {
     bytes.fromhex(value) for value in
-    ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca")
+    ("feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca", "cafebabf", "bfbafeca", "cafebabf", "bfbafeca")
 }
 
 
