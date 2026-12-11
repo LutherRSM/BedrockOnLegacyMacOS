@@ -104,7 +104,7 @@ included. See [docs/unified-auth.md](docs/unified-auth.md).
 |---|---|
 | Mac | Apple silicon, or an Intel Mac with `Blockintosh Intel.app` (experimental) |
 | Intel Macs | MacOS 15.0 or later. VKD3D-Proton needs an AMD GPU; DXVK also runs on Intel graphics |
-| Launcher and FEX gameplay | MacOS 15.0 or later |
+| Fex Runtime | MacOS 27.0 or later |
 | Rosetta with GPTK 3 | MacOS 15.4 or later, Rosetta installed |
 | Rosetta with GPTK 4 | MacOS 27.0 or later, Rosetta installed |
 | Mullion / VKD3D-Proton | MacOS 15.0 or later |
