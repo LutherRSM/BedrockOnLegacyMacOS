@@ -147,7 +147,7 @@ struct JavaContentPage: View {
         .onChange(of: query) {
             searchTask?.cancel()
             searchTask = Task {
-                try? await Task.sleep(for: .milliseconds(350))
+                try? await Task.sleep(nanoseconds: UInt64((350) * 1_000_000))
                 guard !Task.isCancelled else { return }
                 offset = 0
                 await search()
