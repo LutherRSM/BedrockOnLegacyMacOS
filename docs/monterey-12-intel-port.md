@@ -12,12 +12,13 @@ runtime has not yet been demonstrated on Monterey. Lowering
 Python/native dependency, Wine component and graphics library must also load
 on macOS 12.
 
-The supported renderer candidate is `intel-dxvk` (Direct3D 9–11 through
-DXVK and MoltenVK). Do not enable `intel-vkd3d` on Intel HD Graphics 6000:
-the existing backend explicitly requires an AMD Radeon GPU for its D3D12
-path. This port must preserve that restriction.
+The supported renderer is `intel-dxvk` (Direct3D 9–11 through DXVK and
+MoltenVK). The separate `intel-vkd3d` renderer is an AMD-only D3D12 path and
+its VKD3D MoltenVK binary requires macOS 15. Monterey packaging therefore
+removes `lib/moltenvk-vkmt` and `share/blockintosh/vkd3d` after verifying the
+original runtime receipt. The normal DXVK MoltenVK library remains bundled.
 
-The pinned [Blockintosh Wine 7.0 Intel release notes](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0)
+The Monterey runtime audit checks every x86_64 Mach-O used by DXVK and explicitly reports the optional AMD-only VKD3D MoltenVK as skipped; the Monterey app builder removes that component before its complete bundle audit.\n\nThe pinned [Blockintosh Wine 7.0 Intel release notes](https://github.com/aaf2tbz/blockintosh-wine/releases/tag/v7.0)
 state that its Direct3D 11/DXVK path targets macOS 10.15 and later. The same
 notes say the Intel package was tested under Rosetta on Apple silicon, while
 the Intel-Mac test reported there used an AMD Radeon Pro 5500M on the separate
